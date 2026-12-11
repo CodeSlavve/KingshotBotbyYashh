@@ -21,7 +21,7 @@ from .presenters import (
     ranking_embed,
 )
 from .services import event_score_rows, outpost_alert, rank_rows
-from .snapshots import normalize_alliance_payload
+from .snapshots import normalize_alliance_payload, normalize_kills
 from .views import PagedRowsView
 from .web_server import create_web_app
 
@@ -98,7 +98,9 @@ class KingshotBot(discord.Client):
                 value=(
                     "`/player <governor_id>` — Show a player's stats, troops, and coordinates.\n"
                     "`/alliance` — Show alliance power, members, and leader.\n"
-                    "`/members [sort]` — Browse the alliance roster by power, kills, or Town Center."
+                    "`/members [sort]` — Browse the configured alliance roster.\n"
+                    "`/alliance-other <kingdom_id> <alliance_tag>` — Inspect another alliance.\n"
+                    "`/members-other <kingdom_id> <alliance_tag> [sort]` — Browse another alliance roster."
                 ),
                 inline=False,
             )
@@ -223,6 +225,68 @@ class KingshotBot(discord.Client):
             embed.set_footer(text=f"Fresh: {payload.get('fresh', 'unknown')}")
             await interaction.followup.send(embed=embed)
 
+        @self.tree.command(name="alliance-other", description="Show another alliance")
+        @app_commands.describe(
+            kingdom_id="The alliance's kingdom ID",
+            alliance_tag="The alliance tag, such as MVF",
+        )
+        async def alliance_other(
+            interaction: discord.Interaction,
+            kingdom_id: int,
+            alliance_tag: str,
+        ):
+            alliance_tag = alliance_tag.strip().upper()
+            if kingdom_id <= 0 or not alliance_tag:
+                await interaction.response.send_message(
+                    "Kingdom ID must be positive and alliance tag cannot be empty.",
+                    ephemeral=True,
+                )
+                return
+            await interaction.response.defer(thinking=True)
+            try:
+                payload = await self.api.alliance(
+                    kingdom_id,
+                    alliance_tag,
+                    include="info,members_base",
+                    wait=30,
+                )
+            except MightPulseError as exc:
+                await interaction.followup.send(
+                    f"Could not retrieve alliance: {exc}",
+                    ephemeral=True,
+                )
+                return
+            alliance_data = payload.get("alliance") or {}
+            embed = discord.Embed(
+                title=f"[{alliance_data.get('abbr', alliance_tag)}] "
+                f"{alliance_data.get('name', 'Alliance')}",
+                color=discord.Color.blue(),
+            )
+            embed.add_field(
+                name="Kingdom",
+                value=str(alliance_data.get("kid", kingdom_id)),
+                inline=True,
+            )
+            embed.add_field(
+                name="Power",
+                value=format_number(alliance_data.get("power")),
+                inline=True,
+            )
+            embed.add_field(
+                name="Members",
+                value=format_number(
+                    alliance_data.get("count", len(payload.get("members", [])))
+                ),
+                inline=True,
+            )
+            embed.add_field(
+                name="Leader",
+                value=str(alliance_data.get("leader_name", "unknown")),
+                inline=True,
+            )
+            embed.set_footer(text=f"Fresh: {payload.get('fresh', 'unknown')}")
+            await interaction.followup.send(embed=embed)
+
         @self.tree.command(name="members", description="List alliance members")
         @app_commands.describe(sort="Sort members by power, kills, or town center")
         @app_commands.choices(
@@ -257,6 +321,69 @@ class KingshotBot(discord.Client):
                         and 0 <= row.get(sort) < 1_000_000_000
                         else 0
                     )
+                ),
+                reverse=True,
+            )
+            view = PagedRowsView(
+                rows,
+                lambda items, page, page_size: members_embed(
+                    items,
+                    sort,
+                    page,
+                    page_size,
+                ),
+            )
+            await interaction.followup.send(
+                embed=members_embed(rows, sort, 0),
+                view=view,
+            )
+
+        @self.tree.command(name="members-other", description="List another alliance's members")
+        @app_commands.describe(
+            kingdom_id="The alliance's kingdom ID",
+            alliance_tag="The alliance tag, such as MVF",
+            sort="Sort members by power, kills, or town center",
+        )
+        @app_commands.choices(
+            sort=[
+                app_commands.Choice(name="Power", value="power"),
+                app_commands.Choice(name="Kills", value="kills"),
+                app_commands.Choice(name="Town center", value="town_center_level"),
+            ]
+        )
+        async def members_other(
+            interaction: discord.Interaction,
+            kingdom_id: int,
+            alliance_tag: str,
+            sort: str = "power",
+        ):
+            alliance_tag = alliance_tag.strip().upper()
+            if kingdom_id <= 0 or not alliance_tag:
+                await interaction.response.send_message(
+                    "Kingdom ID must be positive and alliance tag cannot be empty.",
+                    ephemeral=True,
+                )
+                return
+            await interaction.response.defer(thinking=True)
+            try:
+                payload = await self.api.alliance(
+                    kingdom_id,
+                    alliance_tag,
+                    include="info,members_base",
+                    wait=30,
+                )
+            except MightPulseError as exc:
+                await interaction.followup.send(
+                    f"Could not retrieve members: {exc}",
+                    ephemeral=True,
+                )
+                return
+            rows = sorted(
+                payload.get("members", []),
+                key=lambda row: (
+                    normalize_kills(row.get(sort))
+                    if sort == "kills"
+                    else row.get(sort) if isinstance(row.get(sort), (int, float)) else 0
                 ),
                 reverse=True,
             )

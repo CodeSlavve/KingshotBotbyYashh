@@ -54,7 +54,9 @@ running. Do not run a second bot instance.
 - `/help` — show a guide to every command
 - `/player <governor_id>` — player summary
 - `/alliance` — alliance summary
+- `/alliance-other <kingdom_id> <alliance_tag>` — inspect another alliance
 - `/members [sort]` — paginated alliance members with power and town-center level
+- `/members-other <kingdom_id> <alliance_tag> [sort]` — inspect another alliance's roster
 - `/rankings [board] [limit]` — kingdom leaderboard
 - `/event-scores <event> <date_key> [board]` — captured event scores
 - `/outposts [vulnerable] [level] [alliance_id]` — kingdom outpost status

@@ -7,7 +7,9 @@ def test_help_lists_every_public_command():
     commands = (
         "player",
         "alliance",
+        "alliance-other",
         "members",
+        "members-other",
         "rankings",
         "event-scores",
         "outposts",

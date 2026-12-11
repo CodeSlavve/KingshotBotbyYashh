@@ -16,9 +16,18 @@ def members_embed(
     page_size: int = 25,
 ) -> discord.Embed:
     start = page * page_size
+    def metric(member: dict[str, Any]) -> object:
+        value = member.get(sort)
+        if sort == "kills" and (
+            not isinstance(value, int) or value < 0 or value >= 1_000_000_000
+        ):
+            return None
+        return value
+
+    metric_label = "kills" if sort == "kills" else "power"
     lines = [
         f"{index}. {member_name(member, member.get('governor_id', 0))} — "
-        f"{format_number(member.get(sort))} power · "
+        f"{format_number(metric(member))} {metric_label} · "
         f"TC {format_number(member.get('town_center_level'))}"
         for index, member in enumerate(members[start : start + page_size], start=start + 1)
     ]

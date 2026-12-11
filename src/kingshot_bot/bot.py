@@ -245,7 +245,18 @@ class KingshotBot(discord.Client):
                 return
             rows = sorted(
                 payload.get("members", []),
-                key=lambda row: row.get(sort) or 0,
+                key=lambda row: (
+                    row.get(sort)
+                    if sort != "kills"
+                    and isinstance(row.get(sort), (int, float))
+                    else (
+                        row.get(sort)
+                        if sort == "kills"
+                        and isinstance(row.get(sort), int)
+                        and 0 <= row.get(sort) < 1_000_000_000
+                        else 0
+                    )
+                ),
                 reverse=True,
             )
             view = PagedRowsView(

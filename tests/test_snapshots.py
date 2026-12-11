@@ -1,4 +1,4 @@
-from kingshot_bot.snapshots import normalize_alliance_payload
+from kingshot_bot.snapshots import normalize_alliance_payload, normalize_kills
 
 
 def test_normalize_full_member_payload():
@@ -25,3 +25,9 @@ def test_normalize_full_member_payload():
     assert power == 1000
     assert members[42]["power_rank"] == 7
     assert members[42]["troops"]["infantry"]["tier"] == 11
+
+
+def test_normalize_kills_rejects_missing_data_sentinel():
+    assert normalize_kills(1_796_672_931) is None
+    assert normalize_kills(1_874_045) == 1_874_045
+    assert normalize_kills(None) is None

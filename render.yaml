@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: kingshot-alliance-bot
+    runtime: python
+    plan: free
+    buildCommand: pip install .
+    startCommand: python -m kingshot_bot
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.1
+      - key: DATABASE_PATH
+        value: /opt/render/project/src/data/kingshot.db

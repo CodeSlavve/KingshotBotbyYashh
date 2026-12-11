@@ -20,6 +20,14 @@ Discord-to-governor linking, and weekly/monthly growth reports.
    python -m pip install -e ".[dev]"
    ```
 
+For Render, use:
+
+```text
+Build command: pip install .
+Start command: python -m kingshot_bot
+Health check: /health
+```
+
 2. Copy `.env.example` to `.env` and fill in all values.
    For immediate command updates during development, set `DEV_GUILD_ID` to your private
    Discord server ID. Leave it blank to use global command synchronization.

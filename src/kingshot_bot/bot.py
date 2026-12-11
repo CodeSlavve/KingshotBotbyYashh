@@ -64,6 +64,7 @@ class KingshotBot(discord.Client):
         else:
             await self.tree.sync()
             LOGGER.info("Synced commands globally")
+        await self.bootstrap_growth_snapshots()
         self.scheduler.start()
 
     async def close(self) -> None:
@@ -580,11 +581,27 @@ class KingshotBot(discord.Client):
         )
         alliance_power, members = normalize_alliance_payload(payload)
         self.database.save_snapshot(period, alliance_power, members)
+        self._prune_snapshots()
+
+    async def fetch_alliance_snapshot(self) -> tuple[int | None, dict]:
+        payload = await self.api.alliance(
+            self.settings.kingdom_id,
+            self.settings.alliance_tag,
+            include="info,members_full",
+            wait=30,
+        )
+        return normalize_alliance_payload(payload)
+
+    def _prune_snapshots(self) -> None:
         snapshots = self.database.list_snapshots()
         keep = {
             snapshot.period
             for snapshot in sorted(
-                (item for item in snapshots if "-W" in item.period),
+                (
+                    item
+                    for item in snapshots
+                    if "-W" in item.period and not item.period.startswith("bootstrap:")
+                ),
                 key=lambda item: item.period,
                 reverse=True,
             )[:8]
@@ -592,12 +609,47 @@ class KingshotBot(discord.Client):
         keep.update(
             snapshot.period
             for snapshot in sorted(
-                (item for item in snapshots if "-W" not in item.period),
+                (
+                    item
+                    for item in snapshots
+                    if "-W" not in item.period
+                    and not item.period.startswith("bootstrap:")
+                ),
                 key=lambda item: item.period,
                 reverse=True,
             )[:2]
         )
+        keep.update(
+            snapshot.period
+            for snapshot in snapshots
+            if snapshot.period.startswith("bootstrap:")
+        )
         self.database.prune_snapshots(keep)
+
+    async def bootstrap_growth_snapshots(self) -> None:
+        now = datetime.now(self.timezone)
+        weekly_period = now.strftime("%G-W%V")
+        monthly_period = now.strftime("%Y-%m")
+        weekly_bootstrap = f"bootstrap:{weekly_period}"
+        monthly_bootstrap = f"bootstrap:{monthly_period}"
+        if not self.database.get_snapshot(weekly_bootstrap):
+            try:
+                alliance_power, members = await self.fetch_alliance_snapshot()
+                self.database.save_snapshot(weekly_bootstrap, alliance_power, members)
+                if not self.database.get_snapshot(monthly_bootstrap):
+                    self.database.save_snapshot(monthly_bootstrap, alliance_power, members)
+                self._prune_snapshots()
+                LOGGER.info("Created bootstrap weekly snapshot %s", weekly_bootstrap)
+            except MightPulseError as exc:
+                LOGGER.error("Bootstrap weekly snapshot failed: %s", exc)
+        if not self.database.get_snapshot(monthly_bootstrap):
+            try:
+                alliance_power, members = await self.fetch_alliance_snapshot()
+                self.database.save_snapshot(monthly_bootstrap, alliance_power, members)
+                self._prune_snapshots()
+                LOGGER.info("Created bootstrap monthly snapshot %s", monthly_bootstrap)
+            except MightPulseError as exc:
+                LOGGER.error("Bootstrap monthly snapshot failed: %s", exc)
 
     async def post_growth_report(self, period: str, baseline_period: str) -> bool:
         current = self.database.get_snapshot(period)
@@ -716,8 +768,18 @@ class KingshotBot(discord.Client):
                     LOGGER.error("Monthly snapshot failed: %s", exc)
         if now.weekday() == 6 and now.hour == 23:
             period = now.strftime("%G-W%V")
-            baseline_period = (now - timedelta(days=7)).strftime("%G-W%V")
+            bootstrap_period = f"bootstrap:{period}"
+            baseline_period = (
+                bootstrap_period
+                if self.database.get_snapshot(bootstrap_period)
+                else (now - timedelta(days=7)).strftime("%G-W%V")
+            )
             job_key = f"report:{period}"
+            if not self.database.get_snapshot(period):
+                try:
+                    await self.capture_alliance_snapshot(period)
+                except MightPulseError as exc:
+                    LOGGER.error("Weekly period-end snapshot failed: %s", exc)
             if self.database.get_snapshot(period) and not self.database.job_done(job_key):
                 try:
                     if await self.post_growth_report(period, baseline_period):
@@ -726,8 +788,18 @@ class KingshotBot(discord.Client):
                     LOGGER.error("Weekly report failed: %s", exc)
         if now.day == calendar.monthrange(now.year, now.month)[1] and now.hour == 23:
             period = now.strftime("%Y-%m")
-            baseline_period = (now.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+            bootstrap_period = f"bootstrap:{period}"
+            baseline_period = (
+                bootstrap_period
+                if self.database.get_snapshot(bootstrap_period)
+                else (now.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+            )
             job_key = f"report:{period}"
+            if not self.database.get_snapshot(period):
+                try:
+                    await self.capture_alliance_snapshot(period)
+                except MightPulseError as exc:
+                    LOGGER.error("Monthly period-end snapshot failed: %s", exc)
             if self.database.get_snapshot(period) and not self.database.job_done(job_key):
                 try:
                     if await self.post_growth_report(period, baseline_period):

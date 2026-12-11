@@ -74,6 +74,10 @@ kills, town-center level, ranks, member count, troop tiers, joins, and departure
 MightPulse does not provide historical data. The first report can only be generated
 after the bot has captured both the baseline and current period snapshots.
 
+On first startup, the bot captures one bootstrap snapshot for the current week and
+month. It captures the period-end snapshot automatically and compares it with the
+bootstrap snapshot. Later periods return to the normal Monday/month-start cadence.
+
 The bot posts a daily alliance summary to `SUMMARY_CHANNEL_ID`, or to
 `REPORT_CHANNEL_ID` when no separate summary channel is configured. Set
 `SUMMARY_HOUR` to the hour in `TIMEZONE`. The default timezone is UTC. Scheduled

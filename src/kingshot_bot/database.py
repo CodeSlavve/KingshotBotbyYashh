@@ -23,17 +23,6 @@ class Snapshot:
     members: dict[int, dict[str, Any]]
 
 
-@dataclass(frozen=True)
-class ScheduledEvent:
-    event_id: int
-    guild_id: int
-    channel_id: int
-    role_id: int
-    title: str
-    event_at: str
-    remind_at: str
-
-
 class Database:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -154,82 +143,6 @@ class Database:
         ).fetchone()
         return row is not None
 
-    def schedule_event(
-        self,
-        guild_id: int,
-        channel_id: int,
-        role_id: int,
-        title: str,
-        event_at: datetime,
-        remind_at: datetime,
-    ) -> int:
-        cursor = self._connection.execute(
-            """
-            INSERT INTO scheduled_events(
-                guild_id, channel_id, role_id, title, event_at, remind_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (
-                guild_id,
-                channel_id,
-                role_id,
-                title,
-                event_at.astimezone(UTC).isoformat(),
-                remind_at.astimezone(UTC).isoformat(),
-            ),
-        )
-        self._connection.commit()
-        return int(cursor.lastrowid)
-
-    def list_pending_events(self, guild_id: int, limit: int = 10) -> list[ScheduledEvent]:
-        rows = self._connection.execute(
-            """
-            SELECT event_id, guild_id, channel_id, role_id, title, event_at, remind_at
-            FROM scheduled_events
-            WHERE guild_id = ? AND sent_at IS NULL
-            ORDER BY event_at
-            LIMIT ?
-            """,
-            (guild_id, limit),
-        ).fetchall()
-        return [ScheduledEvent(**dict(row)) for row in rows]
-
-    def get_due_events(self, now: datetime) -> list[ScheduledEvent]:
-        rows = self._connection.execute(
-            """
-            SELECT event_id, guild_id, channel_id, role_id, title, event_at, remind_at
-            FROM scheduled_events
-            WHERE sent_at IS NULL AND remind_at <= ?
-            ORDER BY remind_at
-            """,
-            (now.astimezone(UTC).isoformat(),),
-        ).fetchall()
-        return [ScheduledEvent(**dict(row)) for row in rows]
-
-    def mark_event_sent(self, event_id: int) -> bool:
-        cursor = self._connection.execute(
-            """
-            UPDATE scheduled_events
-            SET sent_at = ?
-            WHERE event_id = ? AND sent_at IS NULL
-            """,
-            (datetime.now(UTC).isoformat(), event_id),
-        )
-        self._connection.commit()
-        return cursor.rowcount == 1
-
-    def cancel_event(self, guild_id: int, event_id: int) -> bool:
-        cursor = self._connection.execute(
-            """
-            DELETE FROM scheduled_events
-            WHERE guild_id = ? AND event_id = ? AND sent_at IS NULL
-            """,
-            (guild_id, event_id),
-        )
-        self._connection.commit()
-        return cursor.rowcount == 1
-
     def get_outpost_state(self, outpost_id: int) -> dict[str, Any] | None:
         row = self._connection.execute(
             "SELECT state_json FROM outpost_states WHERE outpost_id = ?",
@@ -298,26 +211,6 @@ class Database:
                 state_json TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
-            """
-        )
-        self._connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS scheduled_events(
-                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id INTEGER NOT NULL,
-                channel_id INTEGER NOT NULL,
-                role_id INTEGER NOT NULL,
-                title TEXT NOT NULL,
-                event_at TEXT NOT NULL,
-                remind_at TEXT NOT NULL,
-                sent_at TEXT
-            )
-            """
-        )
-        self._connection.execute(
-            """
-            CREATE INDEX IF NOT EXISTS scheduled_events_due_idx
-            ON scheduled_events(sent_at, remind_at)
             """
         )
         self._connection.commit()

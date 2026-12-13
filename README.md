@@ -64,7 +64,19 @@ running. Do not run a second bot instance.
 - `/unlink` — remove a link
 - `/growth weekly|monthly` — compare the latest stored snapshot
 - `/growth-leaderboard weekly|monthly` — largest member power gains
+- `/event-add` — schedule a one-time role-ping reminder
+- `/events` — list pending event reminders
+- `/event-cancel <event_id>` — cancel a pending event reminder
 - `/usage` — API quota information for an admin
+
+Event reminders are managed by users with the configured admin role (or
+`Manage Server` permission if no admin role is configured). Use `/event-add` with
+an event title, start time (`YYYY-MM-DD HH:MM` in `TIMEZONE`), role, and number
+of minutes before the event (defaults to 5). The bot stores reminders in SQLite,
+sends them in the channel where they were created, and restricts mentions to the
+selected role. The role must be mentionable or the bot must have permission to
+mention roles. Reminders survive bot restarts as long as the SQLite database is
+persistent.
 
 ## Growth snapshots
 

@@ -11,6 +11,7 @@ from discord.ext import tasks
 from .api import MightPulseClient, MightPulseError
 from .config import Settings
 from .database import Database
+from .events import parse_event_time
 from .formatting import discord_timestamp, format_delta, format_number, member_name
 from .growth import build_growth_report
 from .presenters import (
@@ -131,8 +132,20 @@ class KingshotBot(discord.Client):
                 inline=False,
             )
             embed.add_field(
+                name="Event reminders",
+                value=(
+                    "`/event-add` — Schedule a one-time event reminder and ping a role.\n"
+                    "`/events` — List pending reminders.\n"
+                    "`/event-cancel <event_id>` — Cancel a pending reminder."
+                ),
+                inline=False,
+            )
+            embed.add_field(
                 name="Administration",
-                value="`/usage` — Show MightPulse quota usage. Requires the configured admin role.",
+                value=(
+                    "`/usage` — Show MightPulse quota usage.\n"
+                    "Event reminder commands require the configured admin role."
+                ),
                 inline=False,
             )
             embed.set_footer(
@@ -699,6 +712,132 @@ class KingshotBot(discord.Client):
                 ephemeral=True,
             )
 
+        @self.tree.command(
+            name="event-add",
+            description="Schedule a one-time event reminder that pings a role",
+        )
+        @app_commands.guild_only()
+        @app_commands.describe(
+            title="Short event name",
+            event_time="Event start: YYYY-MM-DD HH:MM in the bot's configured timezone",
+            role="Discord role to ping",
+            minutes_before="How many minutes before the event to send the reminder",
+        )
+        async def event_add(
+            interaction: discord.Interaction,
+            title: app_commands.Range[str, 1, 100],
+            event_time: str,
+            role: discord.Role,
+            minutes_before: app_commands.Range[int, 1, 10080] = 5,
+        ):
+            if not self._admin_check(interaction):
+                await interaction.response.send_message(
+                    "You need the configured admin role.", ephemeral=True
+                )
+                return
+            title = title.strip()
+            if not title:
+                await interaction.response.send_message(
+                    "Event title cannot be blank.", ephemeral=True
+                )
+                return
+            if role.is_default():
+                await interaction.response.send_message(
+                    "The @everyone role cannot be used for event reminders.", ephemeral=True
+                )
+                return
+            if interaction.guild is None or interaction.channel is None:
+                await interaction.response.send_message(
+                    "Event reminders can only be created in a server text channel.",
+                    ephemeral=True,
+                )
+                return
+            bot_member = interaction.guild.me
+            if (
+                not role.mentionable
+                and (
+                    bot_member is None
+                    or not interaction.channel.permissions_for(bot_member).mention_everyone
+                )
+            ):
+                await interaction.response.send_message(
+                    "Make the role mentionable or grant the bot permission to mention roles.",
+                    ephemeral=True,
+                )
+                return
+            try:
+                starts_at = parse_event_time(event_time, self.timezone)
+            except ValueError as exc:
+                await interaction.response.send_message(str(exc), ephemeral=True)
+                return
+            now = datetime.now(self.timezone)
+            remind_at = starts_at - timedelta(minutes=minutes_before)
+            if starts_at <= now or remind_at <= now:
+                await interaction.response.send_message(
+                    "The event and its reminder time must both be in the future.",
+                    ephemeral=True,
+                )
+                return
+            event_id = self.database.schedule_event(
+                guild_id=interaction.guild_id,
+                channel_id=interaction.channel_id,
+                role_id=role.id,
+                title=title,
+                event_at=starts_at,
+                remind_at=remind_at,
+            )
+            await interaction.response.send_message(
+                f"Scheduled event **#{event_id}: {title}** in "
+                f"<#{interaction.channel_id}>. I will ping {role.mention} "
+                f"{minutes_before} minute(s) before it starts at "
+                f"{discord_timestamp(starts_at)}.",
+                ephemeral=True,
+            )
+
+        @self.tree.command(name="events", description="List pending event reminders")
+        @app_commands.guild_only()
+        async def events(interaction: discord.Interaction):
+            if not self._admin_check(interaction):
+                await interaction.response.send_message(
+                    "You need the configured admin role.", ephemeral=True
+                )
+                return
+            pending_events = self.database.list_pending_events(interaction.guild_id)
+            if not pending_events:
+                await interaction.response.send_message(
+                    "There are no pending event reminders.", ephemeral=True
+                )
+                return
+            lines = []
+            for event in pending_events:
+                starts_at = datetime.fromisoformat(event.event_at)
+                remind_at = datetime.fromisoformat(event.remind_at)
+                minutes_before = int((starts_at - remind_at).total_seconds() // 60)
+                lines.append(
+                    f"**#{event.event_id} — {event.title}**: "
+                    f"{discord_timestamp(starts_at)} · "
+                    f"<#{event.channel_id}> · <@&{event.role_id}> "
+                    f"({minutes_before} min before)"
+                )
+            await interaction.response.send_message(
+                "\n".join(lines), ephemeral=True, allowed_mentions=discord.AllowedMentions.none()
+            )
+
+        @self.tree.command(name="event-cancel", description="Cancel a pending event reminder")
+        @app_commands.guild_only()
+        @app_commands.describe(event_id="The reminder ID shown by /events")
+        async def event_cancel(interaction: discord.Interaction, event_id: int):
+            if not self._admin_check(interaction):
+                await interaction.response.send_message(
+                    "You need the configured admin role.", ephemeral=True
+                )
+                return
+            if self.database.cancel_event(interaction.guild_id, event_id):
+                message = f"Cancelled event reminder **#{event_id}**."
+            else:
+                message = f"No pending event reminder **#{event_id}** was found."
+            await interaction.response.send_message(message, ephemeral=True)
+
     async def capture_alliance_snapshot(self, period: str) -> None:
         payload = await self.api.alliance(
             self.settings.kingdom_id,
@@ -872,6 +1011,7 @@ class KingshotBot(discord.Client):
     @tasks.loop(minutes=1)
     async def scheduler(self) -> None:
         now = datetime.now(self.timezone)
+        await self.dispatch_event_reminders()
         if now.minute % self.settings.outpost_alert_interval_minutes == 0:
             try:
                 await self.check_outpost_alerts()
@@ -942,6 +1082,55 @@ class KingshotBot(discord.Client):
                         self.database.mark_job_done(job_key)
                 except (MightPulseError, discord.HTTPException) as exc:
                     LOGGER.error("Alliance summary failed: %s", exc)
+
+    async def dispatch_event_reminders(self) -> int:
+        due_events = self.database.get_due_events(datetime.now(UTC))
+        sent = 0
+        for event in due_events:
+            channel = self.get_channel(event.channel_id)
+            if channel is None:
+                try:
+                    channel = await self.fetch_channel(event.channel_id)
+                except discord.HTTPException as exc:
+                    LOGGER.error(
+                        "Could not fetch channel for event reminder #%s: %s",
+                        event.event_id,
+                        exc,
+                    )
+                    continue
+            if not isinstance(channel, (discord.TextChannel, discord.Thread)):
+                LOGGER.error(
+                    "Event reminder #%s targets an unsupported channel type",
+                    event.event_id,
+                )
+                continue
+            guild = channel.guild
+            role = guild.get_role(event.role_id)
+            if role is None:
+                LOGGER.error(
+                    "Could not send event reminder #%s: role %s no longer exists",
+                    event.event_id,
+                    event.role_id,
+                )
+                continue
+            starts_at = datetime.fromisoformat(event.event_at)
+            try:
+                await channel.send(
+                    f"{role.mention} Reminder: **{event.title}** starts "
+                    f"{discord_timestamp(starts_at)}.",
+                    allowed_mentions=discord.AllowedMentions(
+                        everyone=False,
+                        users=False,
+                        roles=[role],
+                        replied_user=False,
+                    ),
+                )
+            except discord.HTTPException as exc:
+                LOGGER.error("Could not send event reminder #%s: %s", event.event_id, exc)
+                continue
+            if self.database.mark_event_sent(event.event_id):
+                sent += 1
+        return sent
 
     @scheduler.before_loop
     async def before_scheduler(self) -> None:

@@ -94,9 +94,10 @@ to prevent duplicate notifications.
 
 ## API quota notes
 
-Alliance calls with `members_base` consume one request per member and are never free
-follow-ups. The bot uses one alliance call for roster and snapshot operations and
-does not perform per-member calls. The API key is kept only in `.env`; it is never
+Roster commands use the cached `roster` section. Full scheduled growth snapshots use
+`members_full`, which is billed per alliance member and can consume substantial quota.
+The bot returns promptly on HTTP 429 and tells the user when to retry instead of
+leaving a Discord interaction pending. The API key is kept only in `.env`; it is never
 shown in Discord or committed to source.
 
 ## Code layout

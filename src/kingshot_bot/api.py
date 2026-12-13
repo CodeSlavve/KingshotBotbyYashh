@@ -8,10 +8,17 @@ import httpx
 
 
 class MightPulseError(RuntimeError):
-    def __init__(self, message: str, status_code: int | None = None, code: str | None = None):
+    def __init__(
+        self,
+        message: str,
+        status_code: int | None = None,
+        code: str | None = None,
+        retry_after: float | None = None,
+    ):
         super().__init__(message)
         self.status_code = status_code
         self.code = code
+        self.retry_after = retry_after
 
 
 @dataclass(frozen=True)
@@ -65,10 +72,14 @@ class MightPulseClient:
             self._read_rate_limit(response.headers)
             if response.status_code == 429:
                 retry_after = retry_delay(response.headers.get("Retry-After"))
-                if attempt == 2:
-                    raise MightPulseError("MightPulse rate limit exceeded", 429, "rate_limited")
-                await asyncio.sleep(retry_after)
-                continue
+                retry_at = datetime.now(UTC).timestamp() + retry_after
+                retry_time = datetime.fromtimestamp(retry_at, UTC).strftime("%H:%M UTC")
+                raise MightPulseError(
+                    f"MightPulse daily/minute quota is exhausted. Try again after {retry_time}.",
+                    429,
+                    "rate_limited",
+                    retry_after,
+                )
             if response.status_code >= 500:
                 if attempt == 2:
                     raise MightPulseError("MightPulse is unavailable", response.status_code)

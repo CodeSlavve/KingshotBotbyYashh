@@ -194,8 +194,8 @@ class KingshotBot(discord.Client):
                 payload = await self.api.alliance(
                     self.settings.kingdom_id,
                     self.settings.alliance_tag,
-                    include="info,members_base",
-                    wait=30,
+                    include="info",
+                    wait=0,
                 )
             except MightPulseError as exc:
                 await interaction.followup.send(f"Could not retrieve alliance: {exc}", ephemeral=True)
@@ -247,8 +247,8 @@ class KingshotBot(discord.Client):
                 payload = await self.api.alliance(
                     kingdom_id,
                     alliance_tag,
-                    include="info,members_base",
-                    wait=30,
+                    include="info",
+                    wait=0,
                 )
             except MightPulseError as exc:
                 await interaction.followup.send(
@@ -302,8 +302,8 @@ class KingshotBot(discord.Client):
                 payload = await self.api.alliance(
                     self.settings.kingdom_id,
                     self.settings.alliance_tag,
-                    include="info,members_base",
-                    wait=30,
+                    include="info,roster",
+                    wait=0,
                 )
             except MightPulseError as exc:
                 await interaction.followup.send(f"Could not retrieve members: {exc}", ephemeral=True)
@@ -369,8 +369,8 @@ class KingshotBot(discord.Client):
                 payload = await self.api.alliance(
                     kingdom_id,
                     alliance_tag,
-                    include="info,members_base",
-                    wait=30,
+                    include="info,roster",
+                    wait=0,
                 )
             except MightPulseError as exc:
                 await interaction.followup.send(
@@ -804,8 +804,8 @@ class KingshotBot(discord.Client):
         payload = await self.api.alliance(
             self.settings.kingdom_id,
             self.settings.alliance_tag,
-            include="info,members_base",
-            wait=30,
+            include="info,roster",
+            wait=0,
         )
         alliance_data = payload.get("alliance") or {}
         members = payload.get("members") or []

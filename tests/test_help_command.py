@@ -13,12 +13,14 @@ def test_help_lists_every_public_command():
         "rankings",
         "event-scores",
         "outposts",
-        "link",
-        "unlink",
         "growth",
         "growth-leaderboard",
         "usage",
+        "snapshots",
     )
 
     for command in commands:
         assert f"`/{command}" in source
+
+    assert "`/link" not in source
+    assert "`/unlink" not in source

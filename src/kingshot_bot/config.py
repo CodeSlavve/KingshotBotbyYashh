@@ -15,9 +15,6 @@ class Settings(BaseSettings):
     admin_role_id: int | None = None
     summary_channel_id: int | None = None
     summary_hour: int = Field(default=9, ge=0, le=23)
-    alert_channel_id: int | None = None
-    alliance_aid: int | None = None
-    outpost_alert_interval_minutes: int = Field(default=10, ge=1, le=60)
     dev_guild_id: int | None = None
     timezone: str = "UTC"
     database_path: Path = Path("./data/kingshot.db")
@@ -32,8 +29,6 @@ class Settings(BaseSettings):
     @field_validator(
         "admin_role_id",
         "summary_channel_id",
-        "alert_channel_id",
-        "alliance_aid",
         "dev_guild_id",
         mode="before",
     )

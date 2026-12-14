@@ -7,20 +7,20 @@ from typing import Any
 
 
 @dataclass(frozen=True)
-class MemberLink:
-    discord_id: int
-    governor_id: int
-    uid: int | None
-    created_at: str
-
-
-@dataclass(frozen=True)
 class Snapshot:
     period: str
     captured_at: str
     alliance_power: int | None
     member_count: int
     members: dict[int, dict[str, Any]]
+
+
+@dataclass(frozen=True)
+class SnapshotSummary:
+    period: str
+    captured_at: str
+    alliance_power: int | None
+    member_count: int
 
 
 class Database:
@@ -33,37 +33,6 @@ class Database:
 
     def close(self) -> None:
         self._connection.close()
-
-    def link_member(self, discord_id: int, governor_id: int, uid: int | None) -> None:
-        self._connection.execute(
-            """
-            INSERT INTO member_links(discord_id, governor_id, uid, created_at)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(discord_id) DO UPDATE SET
-                governor_id = excluded.governor_id,
-                uid = excluded.uid,
-                updated_at = excluded.created_at
-            """,
-            (discord_id, governor_id, uid, datetime.now(UTC).isoformat()),
-        )
-        self._connection.commit()
-
-    def unlink_member(self, discord_id: int) -> bool:
-        cursor = self._connection.execute(
-            "DELETE FROM member_links WHERE discord_id = ?", (discord_id,)
-        )
-        self._connection.commit()
-        return cursor.rowcount > 0
-
-    def get_link(self, discord_id: int) -> MemberLink | None:
-        row = self._connection.execute(
-            """
-            SELECT discord_id, governor_id, uid, created_at
-            FROM member_links WHERE discord_id = ?
-            """,
-            (discord_id,),
-        ).fetchone()
-        return MemberLink(**dict(row)) if row else None
 
     def save_snapshot(
         self,
@@ -129,6 +98,15 @@ class Database:
             for row in rows
         ]
 
+    def list_snapshot_summaries(self) -> list[SnapshotSummary]:
+        rows = self._connection.execute(
+            """
+            SELECT period, captured_at, alliance_power, member_count
+            FROM snapshots ORDER BY period
+            """
+        ).fetchall()
+        return [SnapshotSummary(**dict(row)) for row in rows]
+
     def mark_job_done(self, job_key: str) -> bool:
         cursor = self._connection.execute(
             "INSERT OR IGNORE INTO job_runs(job_key, completed_at) VALUES (?, ?)",
@@ -143,26 +121,6 @@ class Database:
         ).fetchone()
         return row is not None
 
-    def get_outpost_state(self, outpost_id: int) -> dict[str, Any] | None:
-        row = self._connection.execute(
-            "SELECT state_json FROM outpost_states WHERE outpost_id = ?",
-            (outpost_id,),
-        ).fetchone()
-        return json.loads(row["state_json"]) if row else None
-
-    def save_outpost_state(self, outpost_id: int, state: dict[str, Any]) -> None:
-        self._connection.execute(
-            """
-            INSERT INTO outpost_states(outpost_id, state_json, updated_at)
-            VALUES (?, ?, ?)
-            ON CONFLICT(outpost_id) DO UPDATE SET
-                state_json = excluded.state_json,
-                updated_at = excluded.updated_at
-            """,
-            (outpost_id, json.dumps(state, sort_keys=True), datetime.now(UTC).isoformat()),
-        )
-        self._connection.commit()
-
     def prune_snapshots(self, keep_periods: set[str]) -> None:
         if not keep_periods:
             return
@@ -174,17 +132,6 @@ class Database:
         self._connection.commit()
 
     def _create_schema(self) -> None:
-        self._connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS member_links(
-                discord_id INTEGER PRIMARY KEY,
-                governor_id INTEGER NOT NULL UNIQUE,
-                uid INTEGER UNIQUE,
-                created_at TEXT NOT NULL,
-                updated_at TEXT
-            )
-            """
-        )
         self._connection.execute(
             """
             CREATE TABLE IF NOT EXISTS snapshots(
@@ -201,15 +148,6 @@ class Database:
             CREATE TABLE IF NOT EXISTS job_runs(
                 job_key TEXT PRIMARY KEY,
                 completed_at TEXT NOT NULL
-            )
-            """
-        )
-        self._connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS outpost_states(
-                outpost_id INTEGER PRIMARY KEY,
-                state_json TEXT NOT NULL,
-                updated_at TEXT NOT NULL
             )
             """
         )

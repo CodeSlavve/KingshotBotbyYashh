@@ -19,8 +19,9 @@ from .presenters import (
     members_embed,
     outposts_embed,
     ranking_embed,
+    snapshots_embed,
 )
-from .services import event_score_rows, outpost_alert, rank_rows
+from .services import event_score_rows, rank_rows
 from .snapshots import normalize_alliance_payload, normalize_kills
 from .views import PagedRowsView
 from .web_server import create_web_app
@@ -123,16 +124,11 @@ class KingshotBot(discord.Client):
                 inline=False,
             )
             embed.add_field(
-                name="Account linking",
-                value=(
-                    "`/link <governor_id>` — Link your Discord account to a governor.\n"
-                    "`/unlink` — Remove your governor link."
-                ),
-                inline=False,
-            )
-            embed.add_field(
                 name="Administration",
-                value="`/usage` — Show MightPulse quota usage. Requires the configured admin role.",
+                value=(
+                    "`/usage` — Show MightPulse quota usage.\n"
+                    "`/snapshots` — List snapshots stored in the database."
+                ),
                 inline=False,
             )
             embed.set_footer(
@@ -569,32 +565,6 @@ class KingshotBot(discord.Client):
                 view=view,
             )
 
-        @self.tree.command(name="link", description="Link your Discord account to a governor")
-        @app_commands.describe(governor_id="Your in-game governor ID")
-        async def link(interaction: discord.Interaction, governor_id: int):
-            if governor_id <= 0:
-                await interaction.response.send_message("Governor ID must be positive.", ephemeral=True)
-                return
-            await interaction.response.defer(thinking=True, ephemeral=True)
-            try:
-                payload = await self.api.player(governor_id, include="base")
-            except MightPulseError as exc:
-                await interaction.followup.send(f"Could not verify governor: {exc}", ephemeral=True)
-                return
-            profile = payload.get("player") or {}
-            uid = profile.get("uid")
-            self.database.link_member(interaction.user.id, governor_id, uid)
-            await interaction.followup.send(
-                f"Linked to {profile.get('nick_name') or f'governor {governor_id}'}.",
-                ephemeral=True,
-            )
-
-        @self.tree.command(name="unlink", description="Unlink your Discord account")
-        async def unlink(interaction: discord.Interaction):
-            removed = self.database.unlink_member(interaction.user.id)
-            message = "Your governor link was removed." if removed else "No governor link exists."
-            await interaction.response.send_message(message, ephemeral=True)
-
         @self.tree.command(name="growth", description="Show weekly or monthly alliance growth")
         @app_commands.describe(period="Weekly or monthly report")
         @app_commands.choices(
@@ -696,6 +666,40 @@ class KingshotBot(discord.Client):
             await interaction.response.send_message(
                 f"Minute: {minute.get('remaining', '?')}/{minute.get('limit', '?')} remaining\n"
                 f"Daily: {daily.get('remaining', '?')}/{daily.get('limit', '?')} remaining",
+                ephemeral=True,
+            )
+
+        @self.tree.command(name="snapshots", description="List database snapshots (admins only)")
+        async def snapshots(interaction: discord.Interaction):
+            if not self._admin_check(interaction):
+                await interaction.response.send_message(
+                    "You need the configured admin role.", ephemeral=True
+                )
+                return
+            snapshots = self.database.list_snapshot_summaries()
+            if not snapshots:
+                await interaction.response.send_message(
+                    "No snapshots are stored in the database.",
+                    ephemeral=True,
+                )
+                return
+            rows = [
+                {
+                    "period": snapshot.period,
+                    "captured_at": snapshot.captured_at,
+                    "alliance_power": snapshot.alliance_power,
+                    "member_count": snapshot.member_count,
+                }
+                for snapshot in sorted(
+                    snapshots,
+                    key=lambda snapshot: snapshot.captured_at,
+                    reverse=True,
+                )
+            ]
+            view = PagedRowsView(rows, snapshots_embed)
+            await interaction.response.send_message(
+                embed=snapshots_embed(rows, 0, view.page_size),
+                view=view,
                 ephemeral=True,
             )
 
@@ -848,35 +852,9 @@ class KingshotBot(discord.Client):
         await channel.send(embed=embed)
         return True
 
-    async def check_outpost_alerts(self) -> int:
-        channel_id = self.settings.alert_channel_id or self.settings.report_channel_id
-        channel = self.get_channel(channel_id)
-        if not isinstance(channel, discord.TextChannel):
-            LOGGER.warning("Could not check outpost alerts: channel is unavailable")
-            return 0
-        payload = await self.api.outposts(self.settings.kingdom_id)
-        alerts = []
-        for outpost in payload.get("outposts") or []:
-            outpost_id = outpost.get("outpost_id")
-            if outpost_id is None:
-                continue
-            previous = self.database.get_outpost_state(int(outpost_id))
-            alert = outpost_alert(outpost, previous, self.settings.alliance_aid)
-            if alert:
-                alerts.append(alert)
-            self.database.save_outpost_state(int(outpost_id), outpost)
-        for alert in alerts:
-            await channel.send(alert)
-        return len(alerts)
-
     @tasks.loop(minutes=1)
     async def scheduler(self) -> None:
         now = datetime.now(self.timezone)
-        if now.minute % self.settings.outpost_alert_interval_minutes == 0:
-            try:
-                await self.check_outpost_alerts()
-            except (MightPulseError, discord.HTTPException) as exc:
-                LOGGER.error("Outpost alert check failed: %s", exc)
         if now.weekday() == 0 and now.hour == 0:
             period = now.strftime("%G-W%V")
             if not self.database.get_snapshot(period):

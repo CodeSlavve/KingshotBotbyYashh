@@ -175,3 +175,24 @@ def growth_embed(title: str, description: str, report) -> discord.Embed:
             inline=False,
         )
     return embed
+
+
+def snapshots_embed(
+    rows: list[dict[str, Any]],
+    page: int,
+    page_size: int,
+) -> discord.Embed:
+    start = page * page_size
+    lines = [
+        f"`{row['period']}` · captured {row['captured_at']} · "
+        f"power {format_number(row['alliance_power'])} · "
+        f"members {format_number(row['member_count'])}"
+        for row in rows[start : start + page_size]
+    ]
+    embed = discord.Embed(
+        title=f"Database snapshots ({len(rows)} total)",
+        description="\n".join(lines) or "No snapshots are stored.",
+        color=discord.Color.blurple(),
+    )
+    embed.set_footer(text=f"Page {page + 1}/{page_count(len(rows), page_size)}")
+    return embed

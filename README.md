@@ -1,7 +1,7 @@
 # Kingshot Alliance Discord Bot
 
-A local-first Python Discord bot for Kingshot alliance player lookup, roster viewing,
-Discord-to-governor linking, and weekly/monthly growth reports.
+A local-first Python Discord bot for Kingshot player and alliance lookup, roster viewing,
+kingdom rankings, event scores, and weekly/monthly growth reports.
 
 ## Requirements
 
@@ -60,11 +60,10 @@ running. Do not run a second bot instance.
 - `/rankings [board] [limit]` — kingdom leaderboard
 - `/event-scores <event> <date_key> [board]` — captured event scores
 - `/outposts [vulnerable] [level] [alliance_id]` — kingdom outpost status
-- `/link <governor_id>` — link a Discord account
-- `/unlink` — remove a link
 - `/growth weekly|monthly` — compare the latest stored snapshot
 - `/growth-leaderboard weekly|monthly` — largest member power gains
 - `/usage` — API quota information for an admin
+- `/snapshots` — list database snapshots for an admin
 
 ## Growth snapshots
 
@@ -86,12 +85,6 @@ The bot posts a daily alliance summary to `SUMMARY_CHANNEL_ID`, or to
 reports include Discord timestamps, which are displayed in each user's local time,
 with the UTC time shown in parentheses.
 
-Outpost alerts run every `OUTPOST_ALERT_INTERVAL_MINUTES` and post to
-`ALERT_CHANNEL_ID`, falling back to `REPORT_CHANNEL_ID`. Set `ALLIANCE_AID` to
-receive clearer capture/loss alerts for your alliance. The bot alerts when an
-outpost becomes vulnerable or changes owner and stores its last state in SQLite
-to prevent duplicate notifications.
-
 ## API quota notes
 
 Roster commands use the cached `roster` section. Full scheduled growth snapshots use
@@ -105,9 +98,9 @@ shown in Discord or committed to source.
 - `bot.py` — Discord client lifecycle, command registration, and scheduled jobs
 - `api.py` — authenticated MightPulse requests, retries, and quota headers
 - `config.py` — environment configuration validation
-- `database.py` — SQLite repositories for links, snapshots, job markers, and outpost state
+- `database.py` — SQLite repositories for snapshots and scheduled-job markers
 - `formatting.py` — shared numeric and timestamp formatting
 - `presenters.py` — Discord embed construction
 - `views.py` — reusable paginated button views
-- `services.py` — API payload transformations and outpost alert rules
+- `services.py` — API payload transformations
 - `growth.py` and `snapshots.py` — growth calculations and API snapshot normalization

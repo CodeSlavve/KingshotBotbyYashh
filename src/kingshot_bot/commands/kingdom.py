@@ -9,6 +9,7 @@ from ..api import MightPulseError
 from ..presenters import event_scores_embed, outposts_embed, ranking_embed
 from ..services import event_score_rows, rank_rows
 from ..views import PagedRowsView
+from .quota import quota_limited_request
 
 if TYPE_CHECKING:
     from ..bot import KingshotBot
@@ -37,16 +38,22 @@ def register_kingdom_commands(bot: KingshotBot) -> None:
         limit = min(100, max(1, limit))
         await interaction.response.defer(thinking=True)
         try:
-            payload = await bot.api.kingdom_ranks(
-                bot.settings.kingdom_id,
-                board,
-                limit,
+            payload = await quota_limited_request(
+                bot,
+                interaction,
+                lambda: bot.api.kingdom_ranks(
+                    bot.settings.kingdom_id,
+                    board,
+                    limit,
+                ),
             )
         except MightPulseError as exc:
             await interaction.followup.send(
                 f"Could not retrieve rankings: {exc}",
                 ephemeral=True,
             )
+            return
+        if payload is None:
             return
         rows = rank_rows(payload)
         title = payload.get("name") or board.replace("_", " ").title()
@@ -98,17 +105,23 @@ def register_kingdom_commands(bot: KingshotBot) -> None:
     ):
         await interaction.response.defer(thinking=True)
         try:
-            payload = await bot.api.event_scores(
-                bot.settings.kingdom_id,
-                event,
-                date_key,
-                board,
+            payload = await quota_limited_request(
+                bot,
+                interaction,
+                lambda: bot.api.event_scores(
+                    bot.settings.kingdom_id,
+                    event,
+                    date_key,
+                    board,
+                ),
             )
         except MightPulseError as exc:
             await interaction.followup.send(
                 f"Could not retrieve event scores: {exc}",
                 ephemeral=True,
             )
+            return
+        if payload is None:
             return
         rows = event_score_rows(payload)
         snapshot = payload.get("snapshot") or {}
@@ -148,17 +161,23 @@ def register_kingdom_commands(bot: KingshotBot) -> None:
             return
         await interaction.response.defer(thinking=True)
         try:
-            payload = await bot.api.outposts(
-                bot.settings.kingdom_id,
-                vulnerable=vulnerable,
-                level=level,
-                alliance_id=alliance_id,
+            payload = await quota_limited_request(
+                bot,
+                interaction,
+                lambda: bot.api.outposts(
+                    bot.settings.kingdom_id,
+                    vulnerable=vulnerable,
+                    level=level,
+                    alliance_id=alliance_id,
+                ),
             )
         except MightPulseError as exc:
             await interaction.followup.send(
                 f"Could not retrieve outposts: {exc}",
                 ephemeral=True,
             )
+            return
+        if payload is None:
             return
         outpost_rows = payload.get("outposts") or []
         total = payload.get("count", len(outpost_rows))

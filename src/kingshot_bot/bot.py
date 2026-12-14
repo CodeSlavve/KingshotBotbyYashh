@@ -30,6 +30,7 @@ class KingshotBot(discord.Client):
             settings.mightpulse_api_key,
             settings.mightpulse_timeout_seconds,
         )
+        self.user_api_lock = asyncio.Lock()
         self.database = Database(settings.database_path)
         self.timezone = ZoneInfo(settings.timezone)
         self.jobs = ScheduledJobs(self)

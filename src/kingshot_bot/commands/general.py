@@ -10,6 +10,7 @@ from ..formatting import format_number
 from ..presenters import members_embed
 from ..snapshots import normalize_kills
 from ..views import PagedRowsView
+from .quota import quota_limited_request
 
 if TYPE_CHECKING:
     from ..bot import KingshotBot
@@ -67,9 +68,15 @@ def register_general_commands(bot: KingshotBot) -> None:
     async def player(interaction: discord.Interaction, governor_id: int):
         await interaction.response.defer(thinking=True)
         try:
-            payload = await bot.api.player(governor_id)
+            payload = await quota_limited_request(
+                bot,
+                interaction,
+                lambda: bot.api.player(governor_id),
+            )
         except MightPulseError as exc:
             await interaction.followup.send(f"Could not retrieve player: {exc}", ephemeral=True)
+            return
+        if payload is None:
             return
 
         profile = payload.get("player") or {}
@@ -113,14 +120,20 @@ def register_general_commands(bot: KingshotBot) -> None:
     async def alliance(interaction: discord.Interaction):
         await interaction.response.defer(thinking=True)
         try:
-            payload = await bot.api.alliance(
-                bot.settings.kingdom_id,
-                bot.settings.alliance_tag,
-                include="info",
-                wait=0,
+            payload = await quota_limited_request(
+                bot,
+                interaction,
+                lambda: bot.api.alliance(
+                    bot.settings.kingdom_id,
+                    bot.settings.alliance_tag,
+                    include="info",
+                    wait=0,
+                ),
             )
         except MightPulseError as exc:
             await interaction.followup.send(f"Could not retrieve alliance: {exc}", ephemeral=True)
+            return
+        if payload is None:
             return
         alliance_data = payload.get("alliance") or {}
         embed = discord.Embed(
@@ -166,17 +179,23 @@ def register_general_commands(bot: KingshotBot) -> None:
             return
         await interaction.response.defer(thinking=True)
         try:
-            payload = await bot.api.alliance(
-                kingdom_id,
-                alliance_tag,
-                include="info",
-                wait=0,
+            payload = await quota_limited_request(
+                bot,
+                interaction,
+                lambda: bot.api.alliance(
+                    kingdom_id,
+                    alliance_tag,
+                    include="info",
+                    wait=0,
+                ),
             )
         except MightPulseError as exc:
             await interaction.followup.send(
                 f"Could not retrieve alliance: {exc}",
                 ephemeral=True,
             )
+            return
+        if payload is None:
             return
         alliance_data = payload.get("alliance") or {}
         embed = discord.Embed(
@@ -221,14 +240,20 @@ def register_general_commands(bot: KingshotBot) -> None:
     async def members(interaction: discord.Interaction, sort: str = "power"):
         await interaction.response.defer(thinking=True)
         try:
-            payload = await bot.api.alliance(
-                bot.settings.kingdom_id,
-                bot.settings.alliance_tag,
-                include="info,roster",
-                wait=0,
+            payload = await quota_limited_request(
+                bot,
+                interaction,
+                lambda: bot.api.alliance(
+                    bot.settings.kingdom_id,
+                    bot.settings.alliance_tag,
+                    include="info,roster",
+                    wait=0,
+                ),
             )
         except MightPulseError as exc:
             await interaction.followup.send(f"Could not retrieve members: {exc}", ephemeral=True)
+            return
+        if payload is None:
             return
         rows = sorted(
             payload.get("members", []),
@@ -288,17 +313,23 @@ def register_general_commands(bot: KingshotBot) -> None:
             return
         await interaction.response.defer(thinking=True)
         try:
-            payload = await bot.api.alliance(
-                kingdom_id,
-                alliance_tag,
-                include="info,roster",
-                wait=0,
+            payload = await quota_limited_request(
+                bot,
+                interaction,
+                lambda: bot.api.alliance(
+                    kingdom_id,
+                    alliance_tag,
+                    include="info,roster",
+                    wait=0,
+                ),
             )
         except MightPulseError as exc:
             await interaction.followup.send(
                 f"Could not retrieve members: {exc}",
                 ephemeral=True,
             )
+            return
+        if payload is None:
             return
         rows = sorted(
             payload.get("members", []),

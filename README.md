@@ -89,6 +89,10 @@ with the UTC time shown in parentheses.
 
 Roster commands use the cached `roster` section. Full scheduled growth snapshots use
 `members_full`, which is billed per alliance member and can consume substantial quota.
+User-facing API commands pause when the account has 100 daily requests or fewer remaining,
+reserving that allowance for scheduled snapshots and reports. The pause lifts at 00:00 UTC;
+local growth commands and `/usage` remain available. If the bot cannot verify quota usage,
+it blocks the API command rather than risking the reserved allowance.
 The bot returns promptly on HTTP 429 and tells the user when to retry instead of
 leaving a Discord interaction pending. The API key is kept only in `.env`; it is never
 shown in Discord or committed to source.

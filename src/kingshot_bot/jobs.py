@@ -32,12 +32,13 @@ class ScheduledJobs:
     async def fetch_alliance_snapshot(
         self,
     ) -> tuple[int | None, dict[int, dict[str, Any]]]:
-        payload = await self.bot.api.alliance(
-            self.bot.settings.kingdom_id,
-            self.bot.settings.alliance_tag,
-            include="info,members_full",
-            wait=30,
-        )
+        async with self.bot.user_api_lock:
+            payload = await self.bot.api.alliance(
+                self.bot.settings.kingdom_id,
+                self.bot.settings.alliance_tag,
+                include="info,members_full",
+                wait=30,
+            )
         return normalize_alliance_payload(payload)
 
     def _prune_snapshots(self) -> None:
@@ -127,12 +128,13 @@ class ScheduledJobs:
         if not isinstance(channel, discord.TextChannel):
             LOGGER.warning("Could not post alliance summary: channel is unavailable")
             return False
-        payload = await self.bot.api.alliance(
-            self.bot.settings.kingdom_id,
-            self.bot.settings.alliance_tag,
-            include="info,roster",
-            wait=0,
-        )
+        async with self.bot.user_api_lock:
+            payload = await self.bot.api.alliance(
+                self.bot.settings.kingdom_id,
+                self.bot.settings.alliance_tag,
+                include="info,roster",
+                wait=0,
+            )
         alliance_data = payload.get("alliance") or {}
         members = payload.get("members") or []
         top_members = sorted(

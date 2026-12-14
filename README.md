@@ -63,14 +63,14 @@ running. Do not run a second bot instance.
 - `/growth weekly|monthly` — compare the latest stored snapshot
 - `/growth-leaderboard weekly|monthly` — largest member power gains
 - `/usage` — API quota information for an admin
-- `/snapshots [period]` — inspect saved member data for an admin; defaults to the latest snapshot
 
 ## Growth snapshots
 
 The bot stores snapshots in SQLite. It captures a weekly snapshot every Monday and a
 monthly snapshot on the first of each month. Weekly reports run Sunday at 23:00 and
-monthly reports run at 23:00 on the final day of the month. Reports compare power,
-kills, town-center level, ranks, member count, troop tiers, joins, and departures.
+monthly reports run at 23:00 on the final day of the month. Reports compare alliance
+and member power, kills, town-center level, power rank, member count, joins, and
+departures.
 
 MightPulse does not provide historical data. The first report can only be generated
 after the bot has captured both the baseline and current period snapshots.
@@ -95,7 +95,9 @@ shown in Discord or committed to source.
 
 ## Code layout
 
-- `bot.py` — Discord client lifecycle, command registration, and scheduled jobs
+- `bot.py` — Discord client lifecycle
+- `commands/` — slash commands grouped by general, kingdom, and growth features
+- `jobs.py` — scheduled snapshots, reports, and summaries
 - `api.py` — authenticated MightPulse requests, retries, and quota headers
 - `config.py` — environment configuration validation
 - `database.py` — SQLite repositories for snapshots and scheduled-job markers

@@ -52,22 +52,6 @@ def build_growth_report(
                 after.get("town_center_level"),
             ),
             numeric_delta("power_rank", before.get("power_rank"), after.get("power_rank")),
-            numeric_delta("kills_rank", before.get("kills_rank"), after.get("kills_rank")),
-            numeric_delta(
-                "infantry_tier",
-                before.get("troops", {}).get("infantry", {}).get("tier"),
-                after.get("troops", {}).get("infantry", {}).get("tier"),
-            ),
-            numeric_delta(
-                "cavalry_tier",
-                before.get("troops", {}).get("cavalry", {}).get("tier"),
-                after.get("troops", {}).get("cavalry", {}).get("tier"),
-            ),
-            numeric_delta(
-                "archer_tier",
-                before.get("troops", {}).get("archer", {}).get("tier"),
-                after.get("troops", {}).get("archer", {}).get("tier"),
-            ),
         ]
 
     return GrowthReport(

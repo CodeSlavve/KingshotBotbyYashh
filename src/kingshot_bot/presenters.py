@@ -1,4 +1,3 @@
-import json
 from typing import Any
 
 import discord
@@ -175,49 +174,4 @@ def growth_embed(title: str, description: str, report) -> discord.Embed:
             value=", ".join(str(governor_id) for governor_id in report.departed[:10]),
             inline=False,
         )
-    return embed
-
-
-def snapshot_member_rows(
-    members: dict[int, dict[str, Any]],
-) -> list[dict[str, str]]:
-    rows = []
-    for governor_id, member in sorted(members.items()):
-        data = json.dumps(member, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        chunks = [data[index : index + 900] for index in range(0, len(data), 900)] or ["{}"]
-        name = member.get("nick_name") or f"Governor {governor_id}"
-        for index, chunk in enumerate(chunks, start=1):
-            part = f" (part {index}/{len(chunks)})" if len(chunks) > 1 else ""
-            rows.append(
-                {
-                    "name": f"{name} · {governor_id}{part}",
-                    "data": f"```json\n{chunk}\n```",
-                }
-            )
-    return rows
-
-
-def snapshot_members_embed(
-    period: str,
-    captured_at: str,
-    alliance_power: int | None,
-    member_count: int,
-    rows: list[dict[str, Any]],
-    page: int,
-    page_size: int,
-) -> discord.Embed:
-    start = page * page_size
-    embed = discord.Embed(
-        title=f"Snapshot data: {period}",
-        description=(
-            f"Captured: {captured_at}\n"
-            f"Alliance power: {format_number(alliance_power)} · "
-            f"Members: {format_number(member_count)}\n"
-            "Member fields show the saved data as JSON."
-        ),
-        color=discord.Color.blurple(),
-    )
-    for row in rows[start : start + page_size]:
-        embed.add_field(name=row["name"][:256], value=row["data"], inline=False)
-    embed.set_footer(text=f"Page {page + 1}/{page_count(len(rows), page_size)}")
     return embed

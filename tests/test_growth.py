@@ -1,5 +1,15 @@
+from datetime import datetime
+
+from kingshot_bot.commands.growth import _comparison_periods
 from kingshot_bot.database import Snapshot
 from kingshot_bot.growth import build_growth_report
+
+
+def test_comparison_periods_handle_year_boundaries():
+    now = datetime(2026, 1, 2)
+
+    assert _comparison_periods("weekly", now) == ("2026-W01", "2025-W52")
+    assert _comparison_periods("monthly", now) == ("2026-01", "2025-12")
 
 
 def test_growth_report_tracks_changes_and_members():
@@ -9,8 +19,8 @@ def test_growth_report_tracks_changes_and_members():
         alliance_power=100,
         member_count=2,
         members={
-            1: {"power": 10, "kills": 5, "town_center_level": 20, "troops": {}},
-            2: {"power": 20, "kills": 8, "town_center_level": 21, "troops": {}},
+            1: {"power": 10, "kills": 5, "town_center_level": 20},
+            2: {"power": 20, "kills": 8, "town_center_level": 21},
         },
     )
     current = Snapshot(
@@ -19,8 +29,8 @@ def test_growth_report_tracks_changes_and_members():
         alliance_power=130,
         member_count=2,
         members={
-            1: {"power": 15, "kills": 9, "town_center_level": 21, "troops": {}},
-            3: {"power": 25, "kills": 12, "town_center_level": 22, "troops": {}},
+            1: {"power": 15, "kills": 9, "town_center_level": 21},
+            3: {"power": 25, "kills": 12, "town_center_level": 22},
         },
     )
 

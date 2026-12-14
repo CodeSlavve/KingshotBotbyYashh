@@ -15,20 +15,11 @@ class Snapshot:
     members: dict[int, dict[str, Any]]
 
 
-@dataclass(frozen=True)
-class SnapshotSummary:
-    period: str
-    captured_at: str
-    alliance_power: int | None
-    member_count: int
-
-
 class Database:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
         self._connection = sqlite3.connect(path, check_same_thread=False)
         self._connection.row_factory = sqlite3.Row
-        self._connection.execute("PRAGMA foreign_keys = ON")
         self._create_schema()
 
     def close(self) -> None:
@@ -80,32 +71,11 @@ class Database:
             members=members,
         )
 
-    def list_snapshots(self) -> list[Snapshot]:
+    def list_snapshot_periods(self) -> list[str]:
         rows = self._connection.execute(
-            """
-            SELECT period, captured_at, alliance_power, member_count, members_json
-            FROM snapshots ORDER BY period
-            """
+            "SELECT period FROM snapshots ORDER BY period"
         ).fetchall()
-        return [
-            Snapshot(
-                period=row["period"],
-                captured_at=row["captured_at"],
-                alliance_power=row["alliance_power"],
-                member_count=row["member_count"],
-                members={int(key): value for key, value in json.loads(row["members_json"]).items()},
-            )
-            for row in rows
-        ]
-
-    def list_snapshot_summaries(self) -> list[SnapshotSummary]:
-        rows = self._connection.execute(
-            """
-            SELECT period, captured_at, alliance_power, member_count
-            FROM snapshots ORDER BY period
-            """
-        ).fetchall()
-        return [SnapshotSummary(**dict(row)) for row in rows]
+        return [row["period"] for row in rows]
 
     def mark_job_done(self, job_key: str) -> bool:
         cursor = self._connection.execute(

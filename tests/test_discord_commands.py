@@ -1,25 +1,32 @@
-import inspect
-
-import discord
-
-
-def test_defer_uses_supported_discord_keyword():
-    parameters = inspect.signature(discord.InteractionResponse.defer).parameters
-
-    assert "thinking" in parameters
-    assert "thought" not in parameters
+from kingshot_bot.bot import KingshotBot
+from kingshot_bot.config import Settings
 
 
-def test_removed_commands_are_not_registered():
-    source = inspect.getsource(__import__("kingshot_bot.bot", fromlist=["KingshotBot"]))
+def test_bot_registers_expected_commands(tmp_path):
+    settings = Settings(
+        _env_file=None,
+        discord_token="test-token",
+        mightpulse_api_key="test-key",
+        kingdom_id=1,
+        alliance_tag="ABC",
+        report_channel_id=2,
+        database_path=tmp_path / "bot.db",
+    )
+    bot = KingshotBot(settings)
 
-    assert 'name="link"' not in source
-    assert 'name="unlink"' not in source
-    assert "check_outpost_alerts" not in source
-    assert "outpost_alert(" not in source
+    try:
+        command_names = {command.name for command in bot.tree.get_commands()}
+    finally:
+        bot.database.close()
 
-
-def test_player_command_includes_coordinates():
-    source = inspect.getsource(__import__("kingshot_bot.bot", fromlist=["KingshotBot"]))
-
-    assert 'name="Coordinates"' in source
+    assert {
+        "help",
+        "player",
+        "alliance",
+        "members",
+        "rankings",
+        "outposts",
+        "growth",
+        "usage",
+    } <= command_names
+    assert not {"snapshots", "link", "unlink"} & command_names

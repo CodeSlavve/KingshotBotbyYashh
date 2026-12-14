@@ -19,7 +19,6 @@ def normalize_alliance_payload(payload: dict[str, Any]) -> tuple[int | None, dic
         if governor_id is None:
             continue
         normalized[int(governor_id)] = {
-            "uid": member.get("uid") or profile.get("uid"),
             "nick_name": member.get("nick_name") or profile.get("nick_name"),
             "power": member.get("power", profile.get("power")),
             "kills": normalize_kills(member.get("kills", profile.get("kills"))),
@@ -27,8 +26,6 @@ def normalize_alliance_payload(payload: dict[str, Any]) -> tuple[int | None, dic
                 "town_center_level", profile.get("town_center_level")
             ),
             "power_rank": ranks.get("power_rank"),
-            "kills_rank": ranks.get("kills_rank"),
-            "troops": member.get("troops"),
         }
 
     return alliance.get("power"), normalized

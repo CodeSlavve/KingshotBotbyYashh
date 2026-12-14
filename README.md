@@ -63,7 +63,7 @@ running. Do not run a second bot instance.
 - `/growth weekly|monthly` — compare the latest stored snapshot
 - `/growth-leaderboard weekly|monthly` — largest member power gains
 - `/usage` — API quota information for an admin
-- `/snapshots` — list database snapshots for an admin
+- `/snapshots [period]` — inspect saved member data for an admin; defaults to the latest snapshot
 
 ## Growth snapshots
 

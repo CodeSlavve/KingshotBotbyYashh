@@ -19,7 +19,8 @@ from .presenters import (
     members_embed,
     outposts_embed,
     ranking_embed,
-    snapshots_embed,
+    snapshot_member_rows,
+    snapshot_members_embed,
 )
 from .services import event_score_rows, rank_rows
 from .snapshots import normalize_alliance_payload, normalize_kills
@@ -127,7 +128,7 @@ class KingshotBot(discord.Client):
                 name="Administration",
                 value=(
                     "`/usage` — Show MightPulse quota usage.\n"
-                    "`/snapshots` — List snapshots stored in the database."
+                    "`/snapshots [period]` — Inspect saved snapshot member data."
                 ),
                 inline=False,
             )
@@ -669,36 +670,63 @@ class KingshotBot(discord.Client):
                 ephemeral=True,
             )
 
-        @self.tree.command(name="snapshots", description="List database snapshots (admins only)")
-        async def snapshots(interaction: discord.Interaction):
+        @self.tree.command(
+            name="snapshots",
+            description="Show saved snapshot data (admins only)",
+        )
+        @app_commands.describe(
+            period="Snapshot period to inspect; defaults to the latest snapshot"
+        )
+        async def snapshots(
+            interaction: discord.Interaction,
+            period: str | None = None,
+        ):
             if not self._admin_check(interaction):
                 await interaction.response.send_message(
                     "You need the configured admin role.", ephemeral=True
                 )
                 return
-            snapshots = self.database.list_snapshot_summaries()
-            if not snapshots:
+            summaries = self.database.list_snapshot_summaries()
+            if not summaries:
                 await interaction.response.send_message(
                     "No snapshots are stored in the database.",
                     ephemeral=True,
                 )
                 return
-            rows = [
-                {
-                    "period": snapshot.period,
-                    "captured_at": snapshot.captured_at,
-                    "alliance_power": snapshot.alliance_power,
-                    "member_count": snapshot.member_count,
-                }
-                for snapshot in sorted(
-                    snapshots,
-                    key=lambda snapshot: snapshot.captured_at,
-                    reverse=True,
+            if period is None:
+                period = max(summaries, key=lambda snapshot: snapshot.captured_at).period
+            else:
+                period = period.strip()
+            snapshot = self.database.get_snapshot(period)
+            if snapshot is None:
+                available = ", ".join(
+                    summary.period
+                    for summary in sorted(
+                        summaries,
+                        key=lambda summary: summary.captured_at,
+                        reverse=True,
+                    )[:15]
                 )
-            ]
-            view = PagedRowsView(rows, snapshots_embed)
+                if len(summaries) > 15:
+                    available += ", ..."
+                await interaction.response.send_message(
+                    f"No snapshot found for `{period}`. Available periods: {available}",
+                    ephemeral=True,
+                )
+                return
+            rows = snapshot_member_rows(snapshot.members)
+            render_page = lambda items, page, page_size: snapshot_members_embed(
+                snapshot.period,
+                snapshot.captured_at,
+                snapshot.alliance_power,
+                snapshot.member_count,
+                items,
+                page,
+                page_size,
+            )
+            view = PagedRowsView(rows, render_page, page_size=5)
             await interaction.response.send_message(
-                embed=snapshots_embed(rows, 0, view.page_size),
+                embed=render_page(rows, 0, view.page_size),
                 view=view,
                 ephemeral=True,
             )

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 import discord
 from discord import app_commands
 
 from ..api import MightPulseError
+from ..github_data import GitHubDataError
+from ..growth import csv_members, normalize_roster, snapshot_key, validate_complete_roster
 from ..presenters import event_scores_embed, outposts_embed, ranking_embed
 from ..services import event_score_rows, rank_rows
 from ..views import PagedRowsView
@@ -16,6 +19,69 @@ if TYPE_CHECKING:
 
 
 def register_kingdom_commands(bot: KingshotBot) -> None:
+    @bot.tree.command(name="growth-leaderboard", description="Rank alliance members by power growth")
+    @app_commands.describe(period="Daily, weekly, or monthly baseline")
+    @app_commands.choices(
+        period=[
+            app_commands.Choice(name="Daily", value="daily"),
+            app_commands.Choice(name="Weekly", value="weekly"),
+            app_commands.Choice(name="Monthly", value="monthly"),
+        ]
+    )
+    async def growth_leaderboard(interaction: discord.Interaction, period: str):
+        await interaction.response.defer(thinking=True)
+        if bot.data_store is None:
+            await interaction.followup.send("Growth storage is not configured.")
+            return
+        try:
+            payload = await bot.api.alliance(
+                bot.settings.kingdom_id,
+                bot.settings.alliance_tag,
+                include="info,roster",
+                wait=0,
+            )
+        except MightPulseError as exc:
+            await interaction.followup.send(f"Could not retrieve live roster: {exc}")
+            return
+        try:
+            current, expected_count = normalize_roster(payload)
+            validate_complete_roster(current, expected_count)
+        except ValueError as exc:
+            await interaction.followup.send(str(exc))
+            return
+        key = snapshot_key(period, datetime.now(bot.timezone))
+        try:
+            rows = await bot.data_store.read_snapshot(period, key)
+        except GitHubDataError as exc:
+            await interaction.followup.send(f"Could not read growth storage: {exc}")
+            return
+        if rows is None:
+            await interaction.followup.send(f"No {period} snapshot ({key}) is available.")
+            return
+        baseline = csv_members(rows)
+        ranked = []
+        for governor_id, member in current.items():
+            before = baseline.get(governor_id, {}).get("power")
+            after = member.get("power")
+            if isinstance(before, int) and isinstance(after, int):
+                ranked.append((after - before, member.get("name") or str(governor_id)))
+        ranked.sort(reverse=True)
+        lines = [
+            f"{index}. {name} — {delta:+,}"
+            for index, (delta, name) in enumerate(ranked[:25], start=1)
+        ]
+        embed = discord.Embed(
+            title=f"{period.title()} power growth leaderboard",
+            description=f"Snapshot {key} → live",
+            color=discord.Color.gold(),
+        )
+        embed.add_field(
+            name="Members",
+            value="\n".join(lines) or "No comparable member power.",
+            inline=False,
+        )
+        await interaction.followup.send(embed=embed)
+
     @bot.tree.command(name="rankings", description="Show a kingdom leaderboard")
     @app_commands.describe(board="Leaderboard to show", limit="Number of rows, up to 100")
     @app_commands.choices(

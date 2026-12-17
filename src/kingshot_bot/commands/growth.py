@@ -26,10 +26,10 @@ def register_growth_commands(bot: KingshotBot) -> None:
         ]
     )
     async def growth(interaction: discord.Interaction, period: str):
-        await interaction.response.defer(thinking=True, ephemeral=True)
+        await interaction.response.defer(thinking=True)
         if bot.data_store is None:
             await interaction.followup.send(
-                "Growth storage is not configured.", ephemeral=True
+                "Growth storage is not configured."
             )
             return
         try:
@@ -108,9 +108,9 @@ def register_growth_commands(bot: KingshotBot) -> None:
         ]
     )
     async def growth_member(interaction: discord.Interaction, governor_id: int, period: str):
-        await interaction.response.defer(thinking=True, ephemeral=True)
+        await interaction.response.defer(thinking=True)
         if bot.data_store is None:
-            await interaction.followup.send("Growth storage is not configured.", ephemeral=True)
+            await interaction.followup.send("Growth storage is not configured.")
             return
         try:
             payload = await quota_limited_request(

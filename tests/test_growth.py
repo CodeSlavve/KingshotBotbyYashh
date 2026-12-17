@@ -13,9 +13,9 @@ from kingshot_bot.growth import (
 def test_period_snapshot_keys():
     now = datetime(2026, 12, 17, 12, tzinfo=UTC)
 
-    assert snapshot_key("daily", now) == "2026-12-16"
-    assert snapshot_key("weekly", now) == "2026-W50"
-    assert snapshot_key("monthly", now) == "2026-11"
+    assert snapshot_key("daily", now) == "2026-12-17"
+    assert snapshot_key("weekly", now) == "2026-W51"
+    assert snapshot_key("monthly", now) == "2026-12"
 
 
 def test_previous_snapshot_keys():

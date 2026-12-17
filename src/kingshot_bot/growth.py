@@ -47,13 +47,12 @@ def validate_complete_roster(
 def snapshot_key(period: str, now: datetime) -> str:
     now = now.astimezone(UTC)
     if period == "daily":
-        return (now - timedelta(days=1)).strftime("%Y-%m-%d")
+        return now.strftime("%Y-%m-%d")
     if period == "weekly":
-        year, week, _ = (now - timedelta(days=7)).isocalendar()
+        year, week, _ = now.isocalendar()
         return f"{year}-W{week:02d}"
     if period == "monthly":
-        previous = (now.replace(day=1) - timedelta(days=1))
-        return previous.strftime("%Y-%m")
+        return now.strftime("%Y-%m")
     raise ValueError("Unknown period")
 
 

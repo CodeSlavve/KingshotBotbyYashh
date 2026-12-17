@@ -44,7 +44,7 @@ def create_web_app(bot) -> web.Application:
   <main>
     <h1>Kingshot Alliance Bot</h1>
     <p class="status">Discord bot status: {status}</p>
-    <p>The bot provides alliance, roster, growth, rankings, event, and outpost tools.</p>
+    <p>The bot provides alliance, roster, rankings, event, and outpost tools.</p>
     <p><a href="/health">Health endpoint</a></p>
   </main>
 </body>

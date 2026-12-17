@@ -1,18 +1,22 @@
 from __future__ import annotations
 
-import calendar
 import logging
-from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 import discord
 from discord.ext import tasks
 
 from .api import MightPulseError
 from .formatting import discord_timestamp, format_number, member_name
-from .growth import build_growth_report
-from .presenters import growth_embed
-from .snapshots import normalize_alliance_payload
+from .github_data import GitHubDataError
+from .growth import (
+    csv_members,
+    normalize_roster,
+    previous_snapshot_key,
+    scheduled_capture_key,
+    validate_complete_roster,
+)
 
 if TYPE_CHECKING:
     from .bot import KingshotBot
@@ -23,102 +27,19 @@ LOGGER = logging.getLogger(__name__)
 class ScheduledJobs:
     def __init__(self, bot: KingshotBot):
         self.bot = bot
+        self._completed_summaries: set[str] = set()
 
-    async def capture_alliance_snapshot(self, period: str) -> None:
-        alliance_power, members = await self.fetch_alliance_snapshot()
-        self.bot.database.save_snapshot(period, alliance_power, members)
-        self._prune_snapshots()
-
-    async def fetch_alliance_snapshot(
-        self,
-    ) -> tuple[int | None, dict[int, dict[str, Any]]]:
+    async def _fetch_complete_roster(self):
         async with self.bot.user_api_lock:
             payload = await self.bot.api.alliance(
                 self.bot.settings.kingdom_id,
                 self.bot.settings.alliance_tag,
-                include="info,members_full",
-                wait=30,
+                include="info,roster",
+                wait=0,
             )
-        return normalize_alliance_payload(payload)
-
-    def _prune_snapshots(self) -> None:
-        periods = self.bot.database.list_snapshot_periods()
-        weekly = sorted(
-            (
-                period
-                for period in periods
-                if "-W" in period and not period.startswith("bootstrap:")
-            ),
-            reverse=True,
-        )
-        monthly = sorted(
-            (
-                period
-                for period in periods
-                if "-W" not in period and not period.startswith("bootstrap:")
-            ),
-            reverse=True,
-        )
-        bootstrap_weekly = sorted(
-            (
-                period
-                for period in periods
-                if period.startswith("bootstrap:") and "-W" in period
-            ),
-            reverse=True,
-        )
-        bootstrap_monthly = sorted(
-            (
-                period
-                for period in periods
-                if period.startswith("bootstrap:") and "-W" not in period
-            ),
-            reverse=True,
-        )
-        keep = set(weekly[:8] + monthly[:2] + bootstrap_weekly[:1] + bootstrap_monthly[:1])
-        self.bot.database.prune_snapshots(keep)
-
-    async def bootstrap_growth_snapshots(self) -> None:
-        now = datetime.now(self.bot.timezone)
-        weekly_period = now.strftime("%G-W%V")
-        monthly_period = now.strftime("%Y-%m")
-        weekly_bootstrap = f"bootstrap:{weekly_period}"
-        monthly_bootstrap = f"bootstrap:{monthly_period}"
-        if not self.bot.database.get_snapshot(weekly_bootstrap):
-            try:
-                alliance_power, members = await self.fetch_alliance_snapshot()
-                self.bot.database.save_snapshot(weekly_bootstrap, alliance_power, members)
-                if not self.bot.database.get_snapshot(monthly_bootstrap):
-                    self.bot.database.save_snapshot(monthly_bootstrap, alliance_power, members)
-                self._prune_snapshots()
-                LOGGER.info("Created bootstrap weekly snapshot %s", weekly_bootstrap)
-            except MightPulseError as exc:
-                LOGGER.error("Bootstrap weekly snapshot failed: %s", exc)
-        if not self.bot.database.get_snapshot(monthly_bootstrap):
-            try:
-                alliance_power, members = await self.fetch_alliance_snapshot()
-                self.bot.database.save_snapshot(monthly_bootstrap, alliance_power, members)
-                self._prune_snapshots()
-                LOGGER.info("Created bootstrap monthly snapshot %s", monthly_bootstrap)
-            except MightPulseError as exc:
-                LOGGER.error("Bootstrap monthly snapshot failed: %s", exc)
-
-    async def post_growth_report(self, period: str, baseline_period: str) -> bool:
-        current = self.bot.database.get_snapshot(period)
-        baseline = self.bot.database.get_snapshot(baseline_period)
-        channel = self.bot.get_channel(self.bot.settings.report_channel_id)
-        if current is None or baseline is None or not isinstance(channel, discord.TextChannel):
-            LOGGER.warning("Could not post growth report: missing snapshot or channel")
-            return False
-        report = build_growth_report(period, baseline, current)
-        embed = growth_embed(
-            f"{'Weekly' if period.count('-W') else 'Monthly'} growth report",
-            f"{baseline_period} → {period}",
-            report,
-        )
-        embed.set_footer(text=f"Reported at {discord_timestamp(datetime.now(UTC))}")
-        await channel.send(embed=embed)
-        return True
+        members, expected_count = normalize_roster(payload)
+        validate_complete_roster(members, expected_count)
+        return members
 
     async def post_alliance_summary(self) -> bool:
         channel_id = (
@@ -135,13 +56,11 @@ class ScheduledJobs:
                 include="info,roster",
                 wait=0,
             )
+        members, expected_count = normalize_roster(payload)
+        validate_complete_roster(members, expected_count)
         alliance_data = payload.get("alliance") or {}
-        members = payload.get("members") or []
-        top_members = sorted(
-            members,
-            key=lambda member: member.get("power") or 0,
-            reverse=True,
-        )[:5]
+        rows = payload.get("members") or []
+        top_members = sorted(rows, key=lambda row: row.get("power") or 0, reverse=True)[:5]
         top_lines = [
             f"{index}. {member_name(member, member.get('governor_id', 0))} — "
             f"{format_number(member.get('power'))}"
@@ -152,96 +71,94 @@ class ScheduledJobs:
             description="Daily alliance summary",
             color=discord.Color.blue(),
         )
-        embed.add_field(
-            name="Power",
-            value=format_number(alliance_data.get("power")),
-            inline=True,
-        )
-        embed.add_field(
-            name="Members",
-            value=format_number(alliance_data.get("count", len(members))),
-            inline=True,
-        )
-        embed.add_field(
-            name="Top members",
-            value="\n".join(top_lines) or "No members found.",
-            inline=False,
-        )
+        embed.add_field(name="Power", value=format_number(alliance_data.get("power")), inline=True)
+        embed.add_field(name="Members", value=format_number(alliance_data.get("count", len(rows))), inline=True)
+        embed.add_field(name="Top members", value="\n".join(top_lines) or "No members found.", inline=False)
         embed.set_footer(text=f"Fresh: {payload.get('fresh', 'unknown')}")
-        embed.add_field(
-            name="Generated",
-            value=discord_timestamp(datetime.now(UTC)),
-            inline=False,
-        )
+        embed.add_field(name="Generated", value=discord_timestamp(datetime.now(UTC)), inline=False)
         await channel.send(embed=embed)
         return True
+
+    async def _capture_and_report(self, period: str, now: datetime) -> None:
+        if self.bot.data_store is None:
+            LOGGER.warning("Growth storage is not configured")
+            return
+        key = scheduled_capture_key(period, now)
+        existing = await self.bot.data_store.read_snapshot(period, key)
+        if existing is None:
+            members = await self._fetch_complete_roster()
+            await self.bot.data_store.write_snapshot(
+                period,
+                key,
+                now,
+                self.bot.settings.kingdom_id,
+                self.bot.settings.alliance_tag,
+                members,
+            )
+            existing = await self.bot.data_store.read_snapshot(period, key)
+        if existing is None:
+            LOGGER.error("Could not read newly written %s snapshot %s", period, key)
+            return
+        if await self.bot.data_store.marker_exists(period, key):
+            return
+        baseline_key = previous_snapshot_key(period, key)
+        baseline_rows = await self.bot.data_store.read_snapshot(period, baseline_key)
+        if baseline_rows is None:
+            LOGGER.warning("No baseline %s snapshot %s", period, baseline_key)
+            return
+        current = csv_members(existing)
+        baseline = csv_members(baseline_rows)
+        changes = []
+        for governor_id in sorted(current.keys() & baseline.keys()):
+            before = baseline[governor_id].get("power")
+            after = current[governor_id].get("power")
+            if isinstance(before, int) and isinstance(after, int):
+                changes.append((after - before, current[governor_id].get("name") or str(governor_id)))
+        changes.sort(reverse=True)
+        lines = [f"{name}: {delta:+,}" for delta, name in changes[:10]] or ["No comparable member power."]
+        current_power = sum(member.get("power") or 0 for member in current.values())
+        baseline_power = sum(member.get("power") or 0 for member in baseline.values())
+        channel = self.bot.get_channel(self.bot.settings.report_channel_id)
+        if not isinstance(channel, discord.TextChannel):
+            LOGGER.warning("Could not post growth report: channel is unavailable")
+            return
+        embed = discord.Embed(
+            title=f"{period.title()} power growth report",
+            description=f"{baseline_key} → {key}",
+            color=discord.Color.gold(),
+        )
+        embed.add_field(
+            name="Alliance roster power",
+            value=f"{baseline_power:,} → {current_power:,} ({current_power - baseline_power:+,})",
+            inline=False,
+        )
+        embed.add_field(name="Top power changes", value="\n".join(lines), inline=False)
+        embed.set_footer(text=f"Reported at {discord_timestamp(datetime.now(UTC))}")
+        await channel.send(embed=embed)
+        await self.bot.data_store.write_marker(period, key)
 
     @tasks.loop(minutes=1)
     async def scheduler(self) -> None:
         now = datetime.now(self.bot.timezone)
-        if now.weekday() == 0 and now.hour == 0:
-            period = now.strftime("%G-W%V")
-            if not self.bot.database.get_snapshot(period):
-                try:
-                    await self.capture_alliance_snapshot(period)
-                except MightPulseError as exc:
-                    LOGGER.error("Weekly snapshot failed: %s", exc)
-        if now.day == 1 and now.hour == 0:
-            period = now.strftime("%Y-%m")
-            if not self.bot.database.get_snapshot(period):
-                try:
-                    await self.capture_alliance_snapshot(period)
-                except MightPulseError as exc:
-                    LOGGER.error("Monthly snapshot failed: %s", exc)
-        if now.weekday() == 6 and now.hour == 23:
-            period = now.strftime("%G-W%V")
-            bootstrap_period = f"bootstrap:{period}"
-            baseline_period = (
-                bootstrap_period
-                if self.bot.database.get_snapshot(bootstrap_period)
-                else (now - timedelta(days=7)).strftime("%G-W%V")
-            )
-            job_key = f"report:{period}"
-            if not self.bot.database.get_snapshot(period):
-                try:
-                    await self.capture_alliance_snapshot(period)
-                except MightPulseError as exc:
-                    LOGGER.error("Weekly period-end snapshot failed: %s", exc)
-            if self.bot.database.get_snapshot(period) and not self.bot.database.job_done(job_key):
-                try:
-                    if await self.post_growth_report(period, baseline_period):
-                        self.bot.database.mark_job_done(job_key)
-                except (MightPulseError, discord.HTTPException) as exc:
-                    LOGGER.error("Weekly report failed: %s", exc)
-        if now.day == calendar.monthrange(now.year, now.month)[1] and now.hour == 23:
-            period = now.strftime("%Y-%m")
-            bootstrap_period = f"bootstrap:{period}"
-            baseline_period = (
-                bootstrap_period
-                if self.bot.database.get_snapshot(bootstrap_period)
-                else (now.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
-            )
-            job_key = f"report:{period}"
-            if not self.bot.database.get_snapshot(period):
-                try:
-                    await self.capture_alliance_snapshot(period)
-                except MightPulseError as exc:
-                    LOGGER.error("Monthly period-end snapshot failed: %s", exc)
-            if self.bot.database.get_snapshot(period) and not self.bot.database.job_done(job_key):
-                try:
-                    if await self.post_growth_report(period, baseline_period):
-                        self.bot.database.mark_job_done(job_key)
-                except (MightPulseError, discord.HTTPException) as exc:
-                    LOGGER.error("Monthly report failed: %s", exc)
-        if now.hour == self.bot.settings.summary_hour:
-            period = now.strftime("%Y-%m-%d")
-            job_key = f"summary:{period}"
-            if not self.bot.database.job_done(job_key):
-                try:
-                    if await self.post_alliance_summary():
-                        self.bot.database.mark_job_done(job_key)
-                except (MightPulseError, discord.HTTPException) as exc:
-                    LOGGER.error("Alliance summary failed: %s", exc)
+        if now.hour == 0 and now.minute == 15:
+            try:
+                await self._capture_and_report("daily", now)
+                if now.weekday() == 0:
+                    await self._capture_and_report("weekly", now)
+                if now.day == 1:
+                    await self._capture_and_report("monthly", now)
+            except (MightPulseError, discord.HTTPException, OSError, GitHubDataError) as exc:
+                LOGGER.error("Scheduled growth capture/report failed: %s", exc)
+
+        if now.hour == self.bot.settings.summary_hour and now.minute == 0:
+            job_key = f"summary:{now.strftime('%Y-%m-%d')}"
+            if job_key in self._completed_summaries:
+                return
+            try:
+                if await self.post_alliance_summary():
+                    self._completed_summaries.add(job_key)
+            except (MightPulseError, discord.HTTPException) as exc:
+                LOGGER.error("Alliance summary failed: %s", exc)
 
     @scheduler.before_loop
     async def before_scheduler(self) -> None:

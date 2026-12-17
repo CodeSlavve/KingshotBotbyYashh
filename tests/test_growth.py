@@ -1,52 +1,64 @@
-from datetime import datetime
+from datetime import UTC, datetime
 
-from kingshot_bot.commands.growth import _comparison_periods
-from kingshot_bot.database import Snapshot
-from kingshot_bot.growth import build_growth_report
-
-
-def test_comparison_periods_handle_year_boundaries():
-    now = datetime(2026, 1, 2)
-
-    assert _comparison_periods("weekly", now) == ("2026-W01", "2025-W52")
-    assert _comparison_periods("monthly", now) == ("2026-01", "2025-12")
+from kingshot_bot.growth import (
+    csv_members,
+    normalize_roster,
+    power_delta,
+    previous_snapshot_key,
+    snapshot_key,
+    validate_complete_roster,
+)
 
 
-def test_growth_report_tracks_changes_and_members():
-    baseline = Snapshot(
-        period="2026-W48",
-        captured_at="2026-11-30",
-        alliance_power=100,
-        member_count=2,
-        members={
-            1: {"power": 10, "kills": 5, "town_center_level": 20},
-            2: {"power": 20, "kills": 8, "town_center_level": 21},
+def test_period_snapshot_keys():
+    now = datetime(2026, 12, 17, 12, tzinfo=UTC)
+
+    assert snapshot_key("daily", now) == "2026-12-16"
+    assert snapshot_key("weekly", now) == "2026-W50"
+    assert snapshot_key("monthly", now) == "2026-11"
+
+
+def test_previous_snapshot_keys():
+    assert previous_snapshot_key("daily", "2026-12-17") == "2026-12-16"
+    assert previous_snapshot_key("weekly", "2026-W51") == "2026-W50"
+    assert previous_snapshot_key("monthly", "2026-12") == "2026-11"
+
+
+def test_roster_normalization_and_power_delta():
+    payload = {
+        "alliance": {"count": 2},
+        "members": [
+            {"governor_id": 10, "nick_name": "A", "power": 150, "town_center_level": 30},
+            {"governor_id": 20, "nick_name": "B", "power": 90, "town_center_level": 20},
+        ],
+    }
+    members, count = normalize_roster(payload)
+    validate_complete_roster(members, count)
+    result = power_delta(
+        members,
+        {
+            10: {"power": 100},
+            20: {"power": 120},
         },
     )
-    current = Snapshot(
-        period="2026-W49",
-        captured_at="2026-12-07",
-        alliance_power=130,
-        member_count=2,
-        members={
-            1: {"power": 15, "kills": 9, "town_center_level": 21},
-            3: {"power": 25, "kills": 12, "town_center_level": 22},
-        },
-    )
 
-    report = build_growth_report("2026-W49", baseline, current)
-
-    assert report.alliance_power.delta == 30
-    assert report.member_count.delta == 0
-    assert report.joined == (3,)
-    assert report.departed == (2,)
-    assert report.member_deltas[1][0].delta == 5
+    assert [row["delta"] for row in result["matched"]] == [50, -30]
+    assert result["only_current"] == []
+    assert result["only_baseline"] == []
 
 
-def test_growth_report_keeps_unknown_values_unknown():
-    baseline = Snapshot("2026-11", "x", 100, 1, {1: {"power": None}})
-    current = Snapshot("2026-12", "y", 110, 1, {1: {"power": 10}})
+def test_csv_members_preserves_unknown_values():
+    members = csv_members([
+        {
+            "governor_id": "10",
+            "name": "A",
+            "power": "150",
+            "town_center_level": "",
+            "kills": "",
+            "alliance_rank": "",
+        }
+    ])
 
-    report = build_growth_report("2026-12", baseline, current)
-
-    assert report.member_deltas[1][0].delta is None
+    assert members[10]["power"] == 150
+    assert members[10]["town_center_level"] is None
+    assert members[10]["kills"] is None

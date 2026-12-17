@@ -12,7 +12,7 @@ from .commands import (
     register_kingdom_commands,
 )
 from .config import Settings
-from .database import Database
+from .github_data import GitHubDataStore
 from .jobs import ScheduledJobs
 from .web_server import create_web_app
 
@@ -31,14 +31,26 @@ class KingshotBot(discord.Client):
             settings.mightpulse_timeout_seconds,
         )
         self.user_api_lock = asyncio.Lock()
-        self.database = Database(settings.database_path)
         self.timezone = ZoneInfo(settings.timezone)
+        if (
+            settings.data_repo_owner
+            and settings.data_repo_name
+            and settings.data_repo_token
+        ):
+            self.data_store = GitHubDataStore(
+                settings.data_repo_owner,
+                settings.data_repo_name,
+                settings.data_repo_token,
+                settings.data_repo_branch,
+            )
+        else:
+            self.data_store = None
         self.jobs = ScheduledJobs(self)
         self.web_runner = None
         self.web_site = None
         register_general_commands(self)
-        register_kingdom_commands(self)
         register_growth_commands(self)
+        register_kingdom_commands(self)
 
     async def setup_hook(self) -> None:
         from aiohttp import web
@@ -58,14 +70,12 @@ class KingshotBot(discord.Client):
         else:
             await self.tree.sync()
             LOGGER.info("Synced commands globally")
-        await self.jobs.bootstrap_growth_snapshots()
         self.jobs.scheduler.start()
 
     async def close(self) -> None:
         self.jobs.scheduler.cancel()
         if self.web_runner is not None:
             await self.web_runner.cleanup()
-        self.database.close()
         await super().close()
 
     async def on_ready(self) -> None:

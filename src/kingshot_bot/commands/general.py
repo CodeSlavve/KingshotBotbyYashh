@@ -8,12 +8,17 @@ from discord import app_commands
 from ..api import MightPulseError
 from ..formatting import format_number
 from ..presenters import members_embed
-from ..snapshots import normalize_kills
 from ..views import PagedRowsView
 from .quota import quota_limited_request
 
 if TYPE_CHECKING:
     from ..bot import KingshotBot
+
+
+def normalize_kills(value: object) -> int:
+    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 1_000_000_000:
+        return value
+    return 0
 
 
 def register_general_commands(bot: KingshotBot) -> None:
@@ -36,20 +41,20 @@ def register_general_commands(bot: KingshotBot) -> None:
             inline=False,
         )
         embed.add_field(
-            name="Growth",
-            value=(
-                "`/growth weekly|monthly` — Compare the latest stored period.\n"
-                "`/growth-leaderboard weekly|monthly` — Show top member power gains.\n"
-                "Growth reports need a baseline snapshot and a current snapshot."
-            ),
-            inline=False,
-        )
-        embed.add_field(
             name="Kingdom information",
             value=(
                 "`/rankings [board] [limit]` — Show a kingdom leaderboard.\n"
                 "`/event-scores <event> <date_key> [board]` — Show captured event scores.\n"
                 "`/outposts [vulnerable] [level] [alliance_id]` — Show outpost status."
+            ),
+            inline=False,
+        )
+        embed.add_field(
+            name="Growth",
+            value=(
+                "`/growth <daily|weekly|monthly>` — Compare live alliance power with a stored snapshot.\n"
+                "`/growth-member <governor_id> <daily|weekly|monthly>` — Compare one governor's power, "
+                "Town Center, kills and roster presence."
             ),
             inline=False,
         )
@@ -62,6 +67,28 @@ def register_general_commands(bot: KingshotBot) -> None:
             text="Data comes from MightPulse. Some values can be cached or unavailable."
         )
         await interaction.response.send_message(embed=embed)
+
+    @bot.tree.command(name="usage", description="Show MightPulse API usage")
+    async def usage(interaction: discord.Interaction):
+        if not bot._admin_check(interaction):
+            await interaction.response.send_message(
+                "You need the configured admin role.", ephemeral=True
+            )
+            return
+        try:
+            payload = await bot.api.usage()
+        except MightPulseError as exc:
+            await interaction.response.send_message(
+                f"Could not retrieve usage: {exc}", ephemeral=True
+            )
+            return
+        minute = payload.get("minute", {})
+        daily = payload.get("daily", {})
+        await interaction.response.send_message(
+            f"Minute: {minute.get('remaining', '?')}/{minute.get('limit', '?')} remaining\n"
+            f"Daily: {daily.get('remaining', '?')}/{daily.get('limit', '?')} remaining",
+            ephemeral=True,
+        )
 
     @bot.tree.command(name="player", description="Look up a Kingshot player")
     @app_commands.describe(governor_id="The player's governor ID")

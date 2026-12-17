@@ -49,7 +49,7 @@ async def quota_limited_request(
             await interaction.followup.send(
                 "The daily quota for user requests has been reached. "
                 "Try again after 00:00 UTC, when it resets. "
-                "Quota is reserved for scheduled snapshots and reports.",
+                "Quota is reserved for scheduled bot activity.",
                 ephemeral=True,
             )
             return None

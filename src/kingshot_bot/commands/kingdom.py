@@ -66,21 +66,31 @@ def register_kingdom_commands(bot: KingshotBot) -> None:
             if isinstance(before, int) and isinstance(after, int):
                 ranked.append((after - before, member.get("name") or str(governor_id)))
         ranked.sort(reverse=True)
-        lines = [
-            f"{index}. {name} — {delta:+,}"
-            for index, (delta, name) in enumerate(ranked[:25], start=1)
-        ]
-        embed = discord.Embed(
-            title=f"{period.title()} power growth leaderboard",
-            description=f"Snapshot {key} → live",
-            color=discord.Color.gold(),
+        def growth_embed(items, page, page_size):
+            start = page * page_size
+            lines = [
+                f"{index}. {name} — {delta:+,}"
+                for index, (delta, name) in enumerate(items, start=start + 1)
+            ]
+            embed = discord.Embed(
+                title=f"{period.title()} power growth leaderboard",
+                description=f"Snapshot {key} → live",
+                color=discord.Color.gold(),
+            )
+            embed.add_field(
+                name="Members",
+                value="\n".join(lines) or "No comparable member power.",
+                inline=False,
+            )
+            page_count = max(1, (len(ranked) + page_size - 1) // page_size)
+            embed.set_footer(text=f"Page {page + 1}/{page_count}")
+            return embed
+
+        view = PagedRowsView(ranked, growth_embed, page_size=25)
+        await interaction.followup.send(
+            embed=growth_embed(ranked, 0, 25),
+            view=view,
         )
-        embed.add_field(
-            name="Members",
-            value="\n".join(lines) or "No comparable member power.",
-            inline=False,
-        )
-        await interaction.followup.send(embed=embed)
 
     @bot.tree.command(name="rankings", description="Show a kingdom leaderboard")
     @app_commands.describe(board="Leaderboard to show", limit="Number of rows, up to 100")

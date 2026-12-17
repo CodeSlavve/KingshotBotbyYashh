@@ -8,7 +8,7 @@ class PagedRowsView(discord.ui.View):
     def __init__(
         self,
         rows: list[dict[str, Any]],
-        render: Callable[[list[dict[str, Any]], int, int], discord.Embed],
+        render: Callable[[list[Any], int, int], discord.Embed],
         *,
         page_size: int = 25,
         timeout: float = 180,

@@ -1,7 +1,7 @@
 [project]
 name = "kingshot-alliance-bot"
 version = "0.1.0"
-description = "Discord bot for Kingshot alliance management and growth reporting"
+description = "Discord bot for Kingshot alliance and kingdom information"
 requires-python = ">=3.11"
 dependencies = [
   "discord.py>=2.5,<3",

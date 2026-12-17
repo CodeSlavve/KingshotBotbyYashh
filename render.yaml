@@ -9,5 +9,11 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.13.1
-      - key: DATABASE_PATH
-        value: /opt/render/project/src/data/kingshot.db
+      - key: DATA_REPO_OWNER
+        value: CodeSlavve
+      - key: DATA_REPO_NAME
+        value: KingshotBot-data
+      - key: DATA_REPO_BRANCH
+        value: main
+      - key: DATA_REPO_TOKEN
+        sync: false

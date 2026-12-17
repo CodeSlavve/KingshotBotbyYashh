@@ -1,7 +1,7 @@
 # Kingshot Alliance Discord Bot
 
-A local-first Python Discord bot for Kingshot player and alliance lookup, roster viewing,
-kingdom rankings, event scores, and weekly/monthly growth reports.
+A Python Discord bot for Kingshot player and alliance lookup, roster viewing,
+kingdom rankings, event scores, and alliance summaries.
 
 ## Requirements
 
@@ -60,24 +60,25 @@ running. Do not run a second bot instance.
 - `/rankings [board] [limit]` — kingdom leaderboard
 - `/event-scores <event> <date_key> [board]` — captured event scores
 - `/outposts [vulnerable] [level] [alliance_id]` — kingdom outpost status
-- `/growth weekly|monthly` — compare the latest stored snapshot
-- `/growth-leaderboard weekly|monthly` — largest member power gains
 - `/usage` — API quota information for an admin
+- `/growth <daily|weekly|monthly>` — compare live alliance power with a stored snapshot
+- `/growth-member <governor_id> <daily|weekly|monthly>` — compare an individual governor's
+  power, Town Center, kills and roster presence
 
-## Growth snapshots
+## Growth data repository
 
-The bot stores snapshots in SQLite. It captures a weekly snapshot every Monday and a
-monthly snapshot on the first of each month. Weekly reports run Sunday at 23:00 and
-monthly reports run at 23:00 on the final day of the month. Reports compare alliance
-and member power, kills, town-center level, power rank, member count, joins, and
-departures.
+Growth snapshots are stored as CSV in the private `KingshotBot-data` repository.
+Configure these Render environment variables:
 
-MightPulse does not provide historical data. The first report can only be generated
-after the bot has captured both the baseline and current period snapshots.
+- `DATA_REPO_OWNER=CodeSlavve`
+- `DATA_REPO_NAME=KingshotBot-data`
+- `DATA_REPO_BRANCH=main`
+- `DATA_REPO_TOKEN`: fine-grained PAT with Contents read/write for the data repository
 
-On first startup, the bot captures one bootstrap snapshot for the current week and
-month. It captures the period-end snapshot automatically and compares it with the
-bootstrap snapshot. Later periods return to the normal Monday/month-start cadence.
+The bot captures daily snapshots at 00:15 UTC, weekly snapshots Monday at 00:15 UTC,
+and monthly snapshots on the first day of each month at 00:15 UTC. It posts power
+reports to `REPORT_CHANNEL_ID`. `/growth` and `/growth-member` read live roster data
+and compare it with the previous applicable stored period.
 
 The bot posts a daily alliance summary to `SUMMARY_CHANNEL_ID`, or to
 `REPORT_CHANNEL_ID` when no separate summary channel is configured. Set
@@ -87,11 +88,10 @@ with the UTC time shown in parentheses.
 
 ## API quota notes
 
-Roster commands use the cached `roster` section. Full scheduled growth snapshots use
-`members_full`, which is billed per alliance member and can consume substantial quota.
+Roster commands use the cached `roster` section.
 User-facing API commands pause when the account has 100 daily requests or fewer remaining,
-reserving that allowance for scheduled snapshots and reports. The pause lifts at 00:00 UTC;
-local growth commands and `/usage` remain available. If the bot cannot verify quota usage,
+reserving that allowance for scheduled bot activity. The pause lifts at 00:00 UTC;
+`/usage` remains available. If the bot cannot verify quota usage,
 it blocks the API command rather than risking the reserved allowance.
 The bot returns promptly on HTTP 429 and tells the user when to retry instead of
 leaving a Discord interaction pending. The API key is kept only in `.env`; it is never
@@ -101,12 +101,12 @@ shown in Discord or committed to source.
 
 - `bot.py` — Discord client lifecycle
 - `commands/` — slash commands grouped by general, kingdom, and growth features
-- `jobs.py` — scheduled snapshots, reports, and summaries
+- `jobs.py` — scheduled growth captures/reports and alliance summaries
 - `api.py` — authenticated MightPulse requests, retries, and quota headers
 - `config.py` — environment configuration validation
-- `database.py` — SQLite repositories for snapshots and scheduled-job markers
+- `github_data.py` — GitHub repository CSV snapshot storage
+- `growth.py` — roster normalization and growth calculations
 - `formatting.py` — shared numeric and timestamp formatting
 - `presenters.py` — Discord embed construction
 - `views.py` — reusable paginated button views
 - `services.py` — API payload transformations
-- `growth.py` and `snapshots.py` — growth calculations and API snapshot normalization

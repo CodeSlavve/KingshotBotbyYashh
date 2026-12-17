@@ -24,6 +24,7 @@ def test_bot_registers_expected_commands():
         "growth",
         "growth-member",
         "growth-leaderboard",
+        "stats",
         "usage",
     } <= command_names
     assert not {"snapshots", "link", "unlink"} & command_names

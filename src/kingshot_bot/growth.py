@@ -51,11 +51,12 @@ def validate_recent_roster(payload: dict[str, Any], max_age_seconds: int = 600) 
         raise ValueError(
             f"MightPulse could not provide a roster newer than {max_age_seconds // 60} minutes"
         )
-    if isinstance(age, (int, float)) and not isinstance(age, bool):
-        if age > max_age_seconds:
-            raise ValueError(
-                f"MightPulse roster is older than {max_age_seconds // 60} minutes"
-            )
+    if not isinstance(age, (int, float)) or isinstance(age, bool):
+        raise ValueError("MightPulse did not provide roster freshness age")
+    if age > max_age_seconds:
+        raise ValueError(
+            f"MightPulse roster is older than {max_age_seconds // 60} minutes"
+        )
 
 
 def snapshot_key(period: str, now: datetime) -> str:

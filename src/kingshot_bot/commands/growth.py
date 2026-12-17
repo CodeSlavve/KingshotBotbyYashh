@@ -23,6 +23,13 @@ if TYPE_CHECKING:
     from ..bot import KingshotBot
 
 
+def freshness_footer(payload: dict) -> str:
+    fresh = payload.get("fresh", "unknown")
+    age = payload.get("age_seconds", "unknown")
+    age_text = f"{age}s" if isinstance(age, (int, float)) and not isinstance(age, bool) else str(age)
+    return f"Fresh: {fresh} · Age: {age_text}"
+
+
 def register_growth_commands(bot: KingshotBot) -> None:
     @bot.tree.command(name="stats", description="Show an interactive alliance stats dashboard")
     @app_commands.describe(period="Daily, weekly, or monthly baseline")
@@ -71,7 +78,7 @@ def register_growth_commands(bot: KingshotBot) -> None:
         if rows is None:
             await interaction.followup.send(f"No {period} snapshot ({key}) is available.", ephemeral=True)
             return
-        report = build_stats_report(period, key, current, csv_members(rows))
+        report = build_stats_report(period, key, current, csv_members(rows), payload)
         dashboard = StatsDashboard(report)
         await interaction.followup.send(
             embed=dashboard.build_embed(),
@@ -161,6 +168,7 @@ def register_growth_commands(bot: KingshotBot) -> None:
                   f"Only snapshot: {len(result['only_baseline'])}",
             inline=False,
         )
+        embed.set_footer(text=freshness_footer(payload))
         await interaction.followup.send(embed=embed)
 
     @bot.tree.command(name="growth-member", description="Compare one governor across stored and live fields")
@@ -241,4 +249,5 @@ def register_growth_commands(bot: KingshotBot) -> None:
             value=f"Snapshot: {'Yes' if old else 'No'} · Live: {'Yes' if live else 'No'}",
             inline=False,
         )
+        embed.set_footer(text=freshness_footer(payload))
         await interaction.followup.send(embed=embed)

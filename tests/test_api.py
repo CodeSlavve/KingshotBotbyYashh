@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from kingshot_bot.api import MightPulseClient, MightPulseError, retry_delay
+from kingshot_bot.github_data import GitHubDataError, GitHubDataStore
 
 
 def test_retry_delay_accepts_seconds():
@@ -29,6 +30,31 @@ def test_rate_limit_error_preserves_retry_time():
     error = MightPulseError("Quota exhausted", 429, "rate_limited", 60)
 
     assert error.retry_after == 60
+
+
+@pytest.mark.asyncio
+async def test_github_contents_converts_transport_errors(monkeypatch):
+    class FailingClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, *args, **kwargs):
+            raise httpx.ConnectError(
+                "connection failed",
+                request=httpx.Request("GET", "https://api.github.com"),
+            )
+
+    monkeypatch.setattr("kingshot_bot.github_data.httpx.AsyncClient", FailingClient)
+    store = GitHubDataStore("owner", "repo", "token")
+
+    with pytest.raises(GitHubDataError, match="network error"):
+        await store._contents("snapshots/daily/test.csv")
 
 
 def test_rate_limit_response_fails_without_waiting(monkeypatch):

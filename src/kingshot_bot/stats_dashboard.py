@@ -18,6 +18,7 @@ def build_stats_report(
     key: str,
     current: dict[int, dict[str, Any]],
     baseline: dict[int, dict[str, Any]],
+    payload: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     matched = []
     for governor_id in sorted(current.keys() & baseline.keys()):
@@ -53,7 +54,16 @@ def build_stats_report(
         "matched": matched,
         "only_current": sorted(current.keys() - baseline.keys()),
         "only_baseline": sorted(baseline.keys() - current.keys()),
+        "fresh": (payload or {}).get("fresh", "unknown"),
+        "age_seconds": (payload or {}).get("age_seconds", "unknown"),
     }
+
+
+def freshness_text(report: dict[str, Any]) -> str:
+    fresh = report.get("fresh", "unknown")
+    age = report.get("age_seconds", "unknown")
+    age_text = f"{age}s" if isinstance(age, (int, float)) and not isinstance(age, bool) else str(age)
+    return f"Fresh: {fresh} · Age: {age_text}"
 
 
 def _roster_power(members: dict[int, dict[str, Any]]) -> int:
@@ -154,6 +164,7 @@ class StatsDashboard(discord.ui.View):
     def build_embed(self) -> discord.Embed:
         period = self.report["period"].title()
         key = self.report["key"]
+        metadata = freshness_text(self.report)
         embed = discord.Embed(
             title=f"{period} stats",
             description=f"Snapshot {key} → live",
@@ -163,6 +174,7 @@ class StatsDashboard(discord.ui.View):
             embed.description += "\nOverview"
             for name, value, inline in _overview(self.report):
                 embed.add_field(name=name, value=value, inline=inline)
+            embed.set_footer(text=metadata)
         else:
             rows = self._rows()
             page_count = self._page_count(rows)
@@ -182,7 +194,7 @@ class StatsDashboard(discord.ui.View):
                 value="\n".join(lines) or "No comparable records.",
                 inline=False,
             )
-            embed.set_footer(text=f"Page {self.page + 1}/{page_count}")
+            embed.set_footer(text=f"{metadata} · Page {self.page + 1}/{page_count}")
         return embed
 
     async def _update(self, interaction: discord.Interaction) -> None:

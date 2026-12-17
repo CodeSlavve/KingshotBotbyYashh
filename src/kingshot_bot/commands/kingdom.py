@@ -24,6 +24,13 @@ if TYPE_CHECKING:
     from ..bot import KingshotBot
 
 
+def freshness_footer(payload: dict) -> str:
+    fresh = payload.get("fresh", "unknown")
+    age = payload.get("age_seconds", "unknown")
+    age_text = f"{age}s" if isinstance(age, (int, float)) and not isinstance(age, bool) else str(age)
+    return f"Fresh: {fresh} · Age: {age_text}"
+
+
 def register_kingdom_commands(bot: KingshotBot) -> None:
     @bot.tree.command(name="growth-leaderboard", description="Rank alliance members by power growth")
     @app_commands.describe(period="Daily, weekly, or monthly baseline")
@@ -40,15 +47,21 @@ def register_kingdom_commands(bot: KingshotBot) -> None:
             await interaction.followup.send("Growth storage is not configured.")
             return
         try:
-            payload = await bot.api.alliance(
-                bot.settings.kingdom_id,
-                bot.settings.alliance_tag,
-                include="info,roster",
-                wait=30,
-                max_age=600,
+            payload = await quota_limited_request(
+                bot,
+                interaction,
+                lambda: bot.api.alliance(
+                    bot.settings.kingdom_id,
+                    bot.settings.alliance_tag,
+                    include="info,roster",
+                    wait=30,
+                    max_age=600,
+                ),
             )
         except MightPulseError as exc:
             await interaction.followup.send(f"Could not retrieve live roster: {exc}")
+            return
+        if payload is None:
             return
         try:
             validate_recent_roster(payload)
@@ -91,7 +104,7 @@ def register_kingdom_commands(bot: KingshotBot) -> None:
                 inline=False,
             )
             page_count = max(1, (len(ranked) + page_size - 1) // page_size)
-            embed.set_footer(text=f"Page {page + 1}/{page_count}")
+            embed.set_footer(text=f"{freshness_footer(payload)} · Page {page + 1}/{page_count}")
             return embed
 
         view = PagedRowsView(ranked, growth_embed, page_size=25)

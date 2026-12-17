@@ -105,11 +105,14 @@ class GitHubDataStore:
         return await self._put(path, "reported\n", f"Mark {period} report {key}")
 
     async def _contents(self, path: str) -> dict[str, Any] | None:
-        async with httpx.AsyncClient(timeout=30, headers=self.headers) as client:
-            response = await client.get(
-                f"{self.API_URL}/repos/{self.repository}/contents/{path}",
-                params={"ref": self.branch},
-            )
+        try:
+            async with httpx.AsyncClient(timeout=30, headers=self.headers) as client:
+                response = await client.get(
+                    f"{self.API_URL}/repos/{self.repository}/contents/{path}",
+                    params={"ref": self.branch},
+                )
+        except httpx.TransportError as exc:
+            raise GitHubDataError("GitHub data request failed due to a network error") from exc
         if response.status_code == 404:
             return None
         if response.status_code >= 400:
@@ -131,11 +134,14 @@ class GitHubDataStore:
             sha = existing.get("sha")
             if isinstance(sha, str):
                 body["sha"] = sha
-        async with httpx.AsyncClient(timeout=30, headers=self.headers) as client:
-            response = await client.put(
-                f"{self.API_URL}/repos/{self.repository}/contents/{path}",
-                json=body,
-            )
+        try:
+            async with httpx.AsyncClient(timeout=30, headers=self.headers) as client:
+                response = await client.put(
+                    f"{self.API_URL}/repos/{self.repository}/contents/{path}",
+                    json=body,
+                )
+        except httpx.TransportError as exc:
+            raise GitHubDataError("GitHub data write failed due to a network error") from exc
         if response.status_code in (409, 422):
             return False
         if response.status_code >= 400:

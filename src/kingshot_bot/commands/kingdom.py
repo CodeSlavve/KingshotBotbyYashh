@@ -107,9 +107,9 @@ def register_kingdom_commands(bot: KingshotBot) -> None:
             embed.set_footer(text=f"{freshness_footer(payload)} · Page {page + 1}/{page_count}")
             return embed
 
-        view = PagedRowsView(ranked, growth_embed, page_size=25)
+        view = PagedRowsView(ranked, growth_embed, page_size=10)
         await interaction.followup.send(
-            embed=growth_embed(ranked, 0, 25),
+            embed=growth_embed(ranked, 0, 10),
             view=view,
         )
 

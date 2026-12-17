@@ -54,7 +54,8 @@ def register_general_commands(bot: KingshotBot) -> None:
             value=(
                 "`/growth <daily|weekly|monthly>` — Compare live alliance power with a stored snapshot.\n"
                 "`/growth-member <governor_id> <daily|weekly|monthly>` — Compare one governor's power, "
-                "Town Center, kills and roster presence."
+                "Town Center, kills and roster presence.\n"
+                "`/growth-leaderboard <daily|weekly|monthly>` — Rank alliance members by power growth."
             ),
             inline=False,
         )

@@ -64,6 +64,7 @@ running. Do not run a second bot instance.
 - `/growth <daily|weekly|monthly>` — compare live alliance power with a stored snapshot
 - `/growth-member <governor_id> <daily|weekly|monthly>` — compare an individual governor's
   power, Town Center, kills and roster presence
+- `/growth-leaderboard <daily|weekly|monthly>` — rank alliance members by power growth
 
 ## Growth data repository
 

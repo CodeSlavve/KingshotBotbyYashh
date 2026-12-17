@@ -9,6 +9,7 @@ from discord import app_commands
 from ..api import MightPulseError
 from ..growth import csv_members, normalize_roster, power_delta, snapshot_key, validate_complete_roster
 from ..github_data import GitHubDataError
+from ..stats_dashboard import StatsDashboard, build_stats_report
 from .quota import quota_limited_request
 
 if TYPE_CHECKING:
@@ -16,6 +17,59 @@ if TYPE_CHECKING:
 
 
 def register_growth_commands(bot: KingshotBot) -> None:
+    @bot.tree.command(name="stats", description="Show an interactive alliance stats dashboard")
+    @app_commands.describe(period="Daily, weekly, or monthly baseline")
+    @app_commands.choices(
+        period=[
+            app_commands.Choice(name="Daily", value="daily"),
+            app_commands.Choice(name="Weekly", value="weekly"),
+            app_commands.Choice(name="Monthly", value="monthly"),
+        ]
+    )
+    async def stats(interaction: discord.Interaction, period: str):
+        await interaction.response.defer(thinking=True, ephemeral=True)
+        if bot.data_store is None:
+            await interaction.followup.send("Growth storage is not configured.", ephemeral=True)
+            return
+        try:
+            payload = await quota_limited_request(
+                bot,
+                interaction,
+                lambda: bot.api.alliance(
+                    bot.settings.kingdom_id,
+                    bot.settings.alliance_tag,
+                    include="info,roster",
+                    wait=0,
+                ),
+            )
+        except MightPulseError as exc:
+            await interaction.followup.send(f"Could not retrieve live roster: {exc}", ephemeral=True)
+            return
+        if payload is None:
+            return
+        try:
+            current, expected_count = normalize_roster(payload)
+            validate_complete_roster(current, expected_count)
+        except ValueError as exc:
+            await interaction.followup.send(str(exc), ephemeral=True)
+            return
+        key = snapshot_key(period, datetime.now(bot.timezone))
+        try:
+            rows = await bot.data_store.read_snapshot(period, key)
+        except GitHubDataError as exc:
+            await interaction.followup.send(f"Could not read growth storage: {exc}", ephemeral=True)
+            return
+        if rows is None:
+            await interaction.followup.send(f"No {period} snapshot ({key}) is available.", ephemeral=True)
+            return
+        report = build_stats_report(period, key, current, csv_members(rows))
+        dashboard = StatsDashboard(report)
+        await interaction.followup.send(
+            embed=dashboard.build_embed(),
+            view=dashboard,
+            ephemeral=True,
+        )
+
     @bot.tree.command(name="growth", description="Compare live alliance power with a stored period")
     @app_commands.describe(period="Daily, weekly, or monthly baseline")
     @app_commands.choices(

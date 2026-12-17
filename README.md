@@ -80,7 +80,9 @@ Configure these Render environment variables:
 The bot captures daily snapshots at 00:15 UTC, weekly snapshots Monday at 00:15 UTC,
 and monthly snapshots on the first day of each month at 00:15 UTC. It posts power
 reports to `REPORT_CHANNEL_ID`. `/growth` and `/growth-member` read live roster data
-and compare it with the previous applicable stored period.
+and compare it with the previous applicable stored period. Growth and scheduled
+roster calls request MightPulse data no older than 10 minutes; stale responses are
+not used for reports or live growth calculations.
 
 The bot posts a daily alliance summary to `SUMMARY_CHANNEL_ID`, or to
 `REPORT_CHANNEL_ID` when no separate summary channel is configured. Set

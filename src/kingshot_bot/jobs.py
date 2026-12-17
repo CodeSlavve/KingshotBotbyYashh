@@ -16,6 +16,7 @@ from .growth import (
     previous_snapshot_key,
     scheduled_capture_key,
     validate_complete_roster,
+    validate_recent_roster,
 )
 
 if TYPE_CHECKING:
@@ -35,9 +36,11 @@ class ScheduledJobs:
                 self.bot.settings.kingdom_id,
                 self.bot.settings.alliance_tag,
                 include="info,roster",
-                wait=0,
+                wait=30,
+                max_age=600,
             )
         members, expected_count = normalize_roster(payload)
+        validate_recent_roster(payload)
         validate_complete_roster(members, expected_count)
         return members
 
@@ -54,9 +57,11 @@ class ScheduledJobs:
                 self.bot.settings.kingdom_id,
                 self.bot.settings.alliance_tag,
                 include="info,roster",
-                wait=0,
+                wait=30,
+                max_age=600,
             )
         members, expected_count = normalize_roster(payload)
+        validate_recent_roster(payload)
         validate_complete_roster(members, expected_count)
         alliance_data = payload.get("alliance") or {}
         rows = payload.get("members") or []

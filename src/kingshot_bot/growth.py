@@ -44,15 +44,30 @@ def validate_complete_roster(
         raise ValueError("Roster was empty")
 
 
+def validate_recent_roster(payload: dict[str, Any], max_age_seconds: int = 600) -> None:
+    fresh = payload.get("fresh")
+    age = payload.get("age_seconds")
+    if fresh is False:
+        raise ValueError(
+            f"MightPulse could not provide a roster newer than {max_age_seconds // 60} minutes"
+        )
+    if isinstance(age, (int, float)) and not isinstance(age, bool):
+        if age > max_age_seconds:
+            raise ValueError(
+                f"MightPulse roster is older than {max_age_seconds // 60} minutes"
+            )
+
+
 def snapshot_key(period: str, now: datetime) -> str:
     now = now.astimezone(UTC)
     if period == "daily":
-        return now.strftime("%Y-%m-%d")
+        return (now - timedelta(days=1)).strftime("%Y-%m-%d")
     if period == "weekly":
-        year, week, _ = now.isocalendar()
+        year, week, _ = (now - timedelta(days=7)).isocalendar()
         return f"{year}-W{week:02d}"
     if period == "monthly":
-        return now.strftime("%Y-%m")
+        previous = now.replace(day=1) - timedelta(days=1)
+        return previous.strftime("%Y-%m")
     raise ValueError("Unknown period")
 
 

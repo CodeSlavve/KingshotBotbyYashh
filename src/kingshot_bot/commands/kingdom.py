@@ -8,7 +8,13 @@ from discord import app_commands
 
 from ..api import MightPulseError
 from ..github_data import GitHubDataError
-from ..growth import csv_members, normalize_roster, snapshot_key, validate_complete_roster
+from ..growth import (
+    csv_members,
+    normalize_roster,
+    snapshot_key,
+    validate_complete_roster,
+    validate_recent_roster,
+)
 from ..presenters import event_scores_embed, outposts_embed, ranking_embed
 from ..services import event_score_rows, rank_rows
 from ..views import PagedRowsView
@@ -38,12 +44,14 @@ def register_kingdom_commands(bot: KingshotBot) -> None:
                 bot.settings.kingdom_id,
                 bot.settings.alliance_tag,
                 include="info,roster",
-                wait=0,
+                wait=30,
+                max_age=600,
             )
         except MightPulseError as exc:
             await interaction.followup.send(f"Could not retrieve live roster: {exc}")
             return
         try:
+            validate_recent_roster(payload)
             current, expected_count = normalize_roster(payload)
             validate_complete_roster(current, expected_count)
         except ValueError as exc:

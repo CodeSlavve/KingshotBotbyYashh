@@ -110,10 +110,14 @@ class MightPulseClient:
         alliance_tag: str,
         include: str = "info,members_base",
         wait: int = 30,
+        max_age: int | None = None,
     ) -> dict[str, Any]:
+        params = {"include": include, "wait": wait}
+        if max_age is not None:
+            params["max_age"] = max_age
         return await self.get(
             f"/alliances/{kingdom_id}/{alliance_tag}",
-            {"include": include, "wait": wait},
+            params,
         )
 
     async def usage(self) -> dict[str, Any]:

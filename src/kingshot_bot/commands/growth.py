@@ -7,7 +7,14 @@ import discord
 from discord import app_commands
 
 from ..api import MightPulseError
-from ..growth import csv_members, normalize_roster, power_delta, snapshot_key, validate_complete_roster
+from ..growth import (
+    csv_members,
+    normalize_roster,
+    power_delta,
+    snapshot_key,
+    validate_complete_roster,
+    validate_recent_roster,
+)
 from ..github_data import GitHubDataError
 from ..stats_dashboard import StatsDashboard, build_stats_report
 from .quota import quota_limited_request
@@ -39,7 +46,8 @@ def register_growth_commands(bot: KingshotBot) -> None:
                     bot.settings.kingdom_id,
                     bot.settings.alliance_tag,
                     include="info,roster",
-                    wait=0,
+                    wait=30,
+                    max_age=600,
                 ),
             )
         except MightPulseError as exc:
@@ -48,6 +56,7 @@ def register_growth_commands(bot: KingshotBot) -> None:
         if payload is None:
             return
         try:
+            validate_recent_roster(payload)
             current, expected_count = normalize_roster(payload)
             validate_complete_roster(current, expected_count)
         except ValueError as exc:
@@ -94,7 +103,8 @@ def register_growth_commands(bot: KingshotBot) -> None:
                     bot.settings.kingdom_id,
                     bot.settings.alliance_tag,
                     include="info,roster",
-                    wait=0,
+                    wait=30,
+                    max_age=600,
                 ),
             )
         except MightPulseError as exc:
@@ -103,6 +113,7 @@ def register_growth_commands(bot: KingshotBot) -> None:
         if payload is None:
             return
         try:
+            validate_recent_roster(payload)
             current, expected_count = normalize_roster(payload)
             validate_complete_roster(current, expected_count)
         except ValueError as exc:
@@ -174,13 +185,19 @@ def register_growth_commands(bot: KingshotBot) -> None:
                     bot.settings.kingdom_id,
                     bot.settings.alliance_tag,
                     include="info,roster",
-                    wait=0,
+                    wait=30,
+                    max_age=600,
                 ),
             )
         except MightPulseError as exc:
             await interaction.followup.send(f"Could not retrieve live roster: {exc}", ephemeral=True)
             return
         if payload is None:
+            return
+        try:
+            validate_recent_roster(payload)
+        except ValueError as exc:
+            await interaction.followup.send(str(exc))
             return
         current, expected_count = normalize_roster(payload)
         try:

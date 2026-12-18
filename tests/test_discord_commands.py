@@ -16,6 +16,7 @@ def test_bot_registers_expected_commands():
 
     assert {
         "help",
+        "blacklist",
         "player",
         "alliance",
         "members",
@@ -23,8 +24,7 @@ def test_bot_registers_expected_commands():
         "outposts",
         "growth",
         "growth-member",
-        "growth-leaderboard",
         "stats",
         "usage",
     } <= command_names
-    assert not {"snapshots", "link", "unlink"} & command_names
+    assert not {"snapshots", "link", "unlink", "growth-leaderboard"} & command_names

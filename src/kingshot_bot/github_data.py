@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import csv
 import io
+import json
 from datetime import datetime
 from typing import Any
 
@@ -35,6 +36,31 @@ class GitHubDataStore:
 
     def marker_path(self, period: str, key: str) -> str:
         return f"reports/{period}/{key}.txt"
+
+    @property
+    def blacklist_path(self) -> str:
+        return "blacklist/blacklist.json"
+
+    async def read_blacklist(self) -> list[dict[str, Any]]:
+        payload = await self._contents(self.blacklist_path)
+        if payload is None:
+            return []
+        content = payload.get("content")
+        if not isinstance(content, str):
+            raise GitHubDataError("Blacklist response did not include file content")
+        raw = base64.b64decode(content).decode("utf-8")
+        try:
+            document = json.loads(raw)
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise GitHubDataError("Blacklist file contains invalid JSON") from exc
+        entries = document.get("entries") if isinstance(document, dict) else None
+        if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+            raise GitHubDataError("Blacklist file has an invalid entries list")
+        return entries
+
+    async def write_blacklist(self, entries: list[dict[str, Any]]) -> bool:
+        raw = json.dumps({"entries": entries}, ensure_ascii=False, indent=2) + "\n"
+        return await self._put(self.blacklist_path, raw, "Update alliance blacklist")
 
     async def read_snapshot(self, period: str, key: str) -> list[dict[str, str]] | None:
         path = self.snapshot_path(period, key)

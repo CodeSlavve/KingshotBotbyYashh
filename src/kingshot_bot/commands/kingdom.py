@@ -1,20 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime
 from typing import TYPE_CHECKING
 
 import discord
 from discord import app_commands
 
 from ..api import MightPulseError
-from ..github_data import GitHubDataError
-from ..growth import (
-    csv_members,
-    normalize_roster,
-    snapshot_key,
-    validate_complete_roster,
-    validate_recent_roster,
-)
 from ..presenters import event_scores_embed, outposts_embed, ranking_embed
 from ..services import event_score_rows, rank_rows
 from ..views import PagedRowsView
@@ -23,96 +14,7 @@ from .quota import quota_limited_request
 if TYPE_CHECKING:
     from ..bot import KingshotBot
 
-
-def freshness_footer(payload: dict) -> str:
-    fresh = payload.get("fresh", "unknown")
-    age = payload.get("age_seconds", "unknown")
-    age_text = f"{age}s" if isinstance(age, (int, float)) and not isinstance(age, bool) else str(age)
-    return f"Fresh: {fresh} · Age: {age_text}"
-
-
 def register_kingdom_commands(bot: KingshotBot) -> None:
-    @bot.tree.command(name="growth-leaderboard", description="Rank alliance members by power growth")
-    @app_commands.describe(period="Daily, weekly, or monthly baseline")
-    @app_commands.choices(
-        period=[
-            app_commands.Choice(name="Daily", value="daily"),
-            app_commands.Choice(name="Weekly", value="weekly"),
-            app_commands.Choice(name="Monthly", value="monthly"),
-        ]
-    )
-    async def growth_leaderboard(interaction: discord.Interaction, period: str):
-        await interaction.response.defer(thinking=True)
-        if bot.data_store is None:
-            await interaction.followup.send("Growth storage is not configured.")
-            return
-        try:
-            payload = await quota_limited_request(
-                bot,
-                interaction,
-                lambda: bot.api.alliance(
-                    bot.settings.kingdom_id,
-                    bot.settings.alliance_tag,
-                    include="info,roster",
-                    wait=30,
-                    max_age=600,
-                ),
-            )
-        except MightPulseError as exc:
-            await interaction.followup.send(f"Could not retrieve live roster: {exc}")
-            return
-        if payload is None:
-            return
-        try:
-            validate_recent_roster(payload)
-            current, expected_count = normalize_roster(payload)
-            validate_complete_roster(current, expected_count)
-        except ValueError as exc:
-            await interaction.followup.send(str(exc))
-            return
-        key = snapshot_key(period, datetime.now(bot.timezone))
-        try:
-            rows = await bot.data_store.read_snapshot(period, key)
-        except GitHubDataError as exc:
-            await interaction.followup.send(f"Could not read growth storage: {exc}")
-            return
-        if rows is None:
-            await interaction.followup.send(f"No {period} snapshot ({key}) is available.")
-            return
-        baseline = csv_members(rows)
-        ranked = []
-        for governor_id, member in current.items():
-            before = baseline.get(governor_id, {}).get("power")
-            after = member.get("power")
-            if isinstance(before, int) and isinstance(after, int):
-                ranked.append((after - before, member.get("name") or str(governor_id)))
-        ranked.sort(reverse=True)
-        def growth_embed(items, page, page_size):
-            start = page * page_size
-            lines = [
-                f"{index}. {name} — {delta:+,}"
-                for index, (delta, name) in enumerate(items, start=start + 1)
-            ]
-            embed = discord.Embed(
-                title=f"{period.title()} power growth leaderboard",
-                description=f"Snapshot {key} → live",
-                color=discord.Color.gold(),
-            )
-            embed.add_field(
-                name="Members",
-                value="\n".join(lines) or "No comparable member power.",
-                inline=False,
-            )
-            page_count = max(1, (len(ranked) + page_size - 1) // page_size)
-            embed.set_footer(text=f"{freshness_footer(payload)} · Page {page + 1}/{page_count}")
-            return embed
-
-        view = PagedRowsView(ranked, growth_embed, page_size=10)
-        await interaction.followup.send(
-            embed=growth_embed(ranked, 0, 10),
-            view=view,
-        )
-
     @bot.tree.command(name="rankings", description="Show a kingdom leaderboard")
     @app_commands.describe(board="Leaderboard to show", limit="Number of rows, up to 100")
     @app_commands.choices(

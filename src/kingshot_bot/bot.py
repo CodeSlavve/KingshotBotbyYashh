@@ -7,6 +7,7 @@ from discord import app_commands
 
 from .api import MightPulseClient
 from .commands import (
+    register_blacklist_commands,
     register_general_commands,
     register_growth_commands,
     register_kingdom_commands,
@@ -31,6 +32,7 @@ class KingshotBot(discord.Client):
             settings.mightpulse_timeout_seconds,
         )
         self.user_api_lock = asyncio.Lock()
+        self.blacklist_lock = asyncio.Lock()
         self.timezone = ZoneInfo(settings.timezone)
         if (
             settings.data_repo_owner
@@ -48,6 +50,7 @@ class KingshotBot(discord.Client):
         self.jobs = ScheduledJobs(self)
         self.web_runner = None
         self.web_site = None
+        register_blacklist_commands(self)
         register_general_commands(self)
         register_growth_commands(self)
         register_kingdom_commands(self)

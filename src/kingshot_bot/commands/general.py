@@ -55,14 +55,16 @@ def register_general_commands(bot: KingshotBot) -> None:
                 "`/growth <daily|weekly|monthly>` — Compare live alliance power with a stored snapshot.\n"
                 "`/growth-member <governor_id> <daily|weekly|monthly>` — Compare one governor's power, "
                 "Town Center, kills and roster presence.\n"
-                "`/growth-leaderboard <daily|weekly|monthly>` — Rank alliance members by power growth.\n"
                 "`/stats <daily|weekly|monthly>` — Open the private interactive stats dashboard."
             ),
             inline=False,
         )
         embed.add_field(
             name="Administration",
-            value="`/usage` — Show MightPulse quota usage.",
+            value=(
+                "`/usage` — Show MightPulse quota usage.\n"
+                "`/blacklist [action] [governor_id] [reason]` — List or manage the alliance blacklist."
+            ),
             inline=False,
         )
         embed.set_footer(
